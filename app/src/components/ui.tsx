@@ -1,39 +1,70 @@
 // Small shared building blocks so every screen looks the same and flips for RTL.
+// Styled to the eloo Brand Guidelines: buttons 52 px / radius 16, sentence case,
+// Outfit + Inter (English), Readex Pro / IBM Plex Sans Arabic (Arabic, Kurdish).
 import React from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View, type TextProps, type ViewStyle, type StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../state/settings';
-import { radius, space } from '../theme';
+import { BUTTON_HEIGHT, radius, space, typeface, type TypeRole, type Weight } from '../theme';
 import { avatarById } from '../catalog';
+import { Icon, type IconName } from '../brand/Brand';
 
-export function Txt({ style, muted, size = 16, weight, center, ...rest }: TextProps & { muted?: boolean; size?: number; weight?: '400' | '500' | '600' | '700' | '800'; center?: boolean }) {
-  const { c, align, rtl } = useSettings();
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+/** Arabic & Kurdish copy uses Arabic-Indic digits (٣٠٠); English uses Western (300). */
+export function localDigits(s: string, lang: string) {
+  if (lang !== 'ar' && lang !== 'ckb') return s;
+  return s.replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]).replace(/(\d)\.(\d)/g, '$1٫$2');
+}
+function mapDigits(node: React.ReactNode, lang: string): React.ReactNode {
+  if (typeof node === 'string') return localDigits(node, lang);
+  if (typeof node === 'number') return localDigits(String(node), lang);
+  if (Array.isArray(node)) return node.map((n) => mapDigits(n, lang));
+  return node;
+}
+
+type TxtProps = TextProps & {
+  muted?: boolean;
+  size?: number;
+  weight?: Weight | '800';
+  center?: boolean;
+  /** display = headlines, numbers, maneuvers · ui = labels, buttons · body = long text */
+  kind?: TypeRole;
+  latinDigits?: boolean;
+  color?: string;
+};
+
+export function Txt({ style, muted, size = 16, weight = '400', center, kind, latinDigits, color, children, ...rest }: TxtProps) {
+  const { c, align, rtl, effectiveLang } = useSettings();
+  const w = (weight === '800' ? '700' : weight) as Weight;
+  const r: TypeRole = kind ?? (size >= 22 ? 'display' : 'ui');
   return (
     <Text
       {...rest}
       style={[
-        { color: muted ? c.muted : c.text, fontSize: size, fontWeight: weight, textAlign: center ? 'center' : align, writingDirection: rtl ? 'rtl' : 'ltr' },
+        { color: color ?? (muted ? c.muted : c.text), textAlign: center ? 'center' : align, writingDirection: rtl ? 'rtl' : 'ltr', ...typeface(effectiveLang, r, w, size) },
         style,
       ]}
-    />
+    >
+      {latinDigits ? children : mapDigits(children, effectiveLang)}
+    </Text>
   );
 }
 
 type BtnProps = {
   title: string;
   onPress?: () => void;
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  variant?: 'primary' | 'accent' | 'secondary' | 'danger' | 'ghost';
   loading?: boolean;
   disabled?: boolean;
-  icon?: string;
+  icon?: IconName;
   style?: StyleProp<ViewStyle>;
   small?: boolean;
 };
 
 export function Btn({ title, onPress, variant = 'primary', loading, disabled, icon, style, small }: BtnProps) {
   const { c, row } = useSettings();
-  const bg = { primary: c.primary, secondary: c.cardAlt, danger: c.danger, ghost: 'transparent' }[variant];
-  const fg = variant === 'primary' || variant === 'danger' ? c.primaryText : variant === 'ghost' ? c.primary : c.text;
+  const bg = { primary: c.primary, accent: c.accent, secondary: c.card, danger: c.danger, ghost: 'transparent' }[variant];
+  const fg = { primary: c.primaryText, accent: c.accentText, secondary: c.text, danger: '#FFFFFF', ghost: c.link }[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -41,7 +72,15 @@ export function Btn({ title, onPress, variant = 'primary', loading, disabled, ic
       disabled={disabled || loading}
       style={({ pressed }) => [
         s.btn,
-        { backgroundColor: bg, flexDirection: row, opacity: disabled ? 0.45 : pressed ? 0.8 : 1, minHeight: small ? 40 : 54, paddingHorizontal: small ? space(4) : space(5) },
+        {
+          backgroundColor: bg,
+          flexDirection: row,
+          opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
+          minHeight: small ? 40 : BUTTON_HEIGHT,
+          paddingHorizontal: small ? space(4) : space(5),
+          borderWidth: variant === 'secondary' ? 1.5 : 0,
+          borderColor: c.text,
+        },
         style,
       ]}
     >
@@ -49,26 +88,26 @@ export function Btn({ title, onPress, variant = 'primary', loading, disabled, ic
         <ActivityIndicator color={fg} />
       ) : (
         <>
-          {icon ? <Text style={{ fontSize: small ? 16 : 20, marginHorizontal: 6 }}>{icon}</Text> : null}
-          <Text style={{ color: fg, fontSize: small ? 15 : 17, fontWeight: '700' }}>{title}</Text>
+          {icon ? <View style={{ marginHorizontal: 6 }}><Icon name={icon} size={small ? 18 : 20} color={fg} /></View> : null}
+          <Txt size={small ? 15 : 17} weight="600" color={fg} style={{ textAlign: 'center' }}>{title}</Txt>
         </>
       )}
     </Pressable>
   );
 }
 
-export function Chip({ label, onPress, active, icon }: { label: string; onPress?: () => void; active?: boolean; icon?: string }) {
+/** Pill chip. Active = Mint with Ink text. `tone` colours preset report comments. */
+export function Chip({ label, onPress, active, icon, tone }: { label: string; onPress?: () => void; active?: boolean; icon?: IconName; tone?: string }) {
   const { c, row } = useSettings();
+  const bg = tone ?? (active ? c.primary : c.cardAlt);
+  const fg = tone || active ? c.primaryText : c.text;
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [
-        s.chip,
-        { flexDirection: row, backgroundColor: active ? c.primary : c.cardAlt, opacity: pressed ? 0.8 : 1 },
-      ]}
+      style={({ pressed }) => [s.chip, { flexDirection: row, backgroundColor: bg, opacity: pressed ? 0.8 : 1, borderWidth: active && tone ? 2 : 0, borderColor: c.text }]}
     >
-      {icon ? <Text style={{ fontSize: 16, marginHorizontal: 4 }}>{icon}</Text> : null}
-      <Text style={{ color: active ? c.primaryText : c.text, fontWeight: '600', fontSize: 15 }}>{label}</Text>
+      {icon ? <View style={{ marginHorizontal: 4 }}><Icon name={icon} size={18} color={fg} /></View> : null}
+      <Txt size={15} weight="500" color={fg}>{label}</Txt>
     </Pressable>
   );
 }
@@ -102,23 +141,33 @@ export function Avatar({ id, size = 44 }: { id: string | null | undefined; size?
   );
 }
 
-export function RoundButton({ icon, onPress, label, style, color, textColor }: { icon: string; onPress: () => void; label: string; style?: StyleProp<ViewStyle>; color?: string; textColor?: string }) {
+export function RoundButton({ icon, onPress, label, style, color, textColor }: { icon: IconName; onPress: () => void; label: string; style?: StyleProp<ViewStyle>; color?: string; textColor?: string }) {
   const { c } = useSettings();
   return (
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [s.round, { backgroundColor: color || c.card, opacity: pressed ? 0.8 : 1 }, style]}
+      style={({ pressed }) => [s.round, { backgroundColor: color || c.card, opacity: pressed ? 0.85 : 1 }, style]}
     >
-      <Text style={{ fontSize: 22, color: textColor || c.text, fontWeight: '800' }}>{icon}</Text>
+      <Icon name={icon} size={24} color={textColor || c.text} />
+    </Pressable>
+  );
+}
+
+/** Back control that flips for RTL. */
+export function BackButton({ onPress, label }: { onPress: () => void; label: string }) {
+  const { c, rtl } = useSettings();
+  return (
+    <Pressable onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={label} style={{ padding: 4 }}>
+      <Icon name={rtl ? 'forward' : 'back'} size={26} color={c.text} />
     </Pressable>
   );
 }
 
 const shadow = {
-  shadowColor: '#000',
-  shadowOpacity: 0.15,
+  shadowColor: '#12262E',
+  shadowOpacity: 0.14,
   shadowRadius: 12,
   shadowOffset: { width: 0, height: 4 },
   elevation: 6,

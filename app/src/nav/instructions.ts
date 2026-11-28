@@ -3,6 +3,7 @@
 // and can later be replaced by recorded voice-over clips.
 import type { Step } from '../api';
 import type { Lang } from '../i18n/strings';
+import type { IconName } from '../brand/icons';
 
 type Phrases = {
   turn: Record<string, string>;
@@ -135,24 +136,23 @@ export function thenText(text: string, lang: Lang) {
   return `${P[lang].thenPrefix} ${a}`;
 }
 
-export function glyph(step: Step | null) {
-  if (!step) return '↑';
-  if (step.type === 'arrive') return '⚑';
-  if (step.type.includes('roundabout') || step.type.includes('rotary')) return '⟳';
+/** Brand maneuver icon for a step (icon library p. 29). */
+export function maneuverIcon(step: Step | null): IconName {
+  if (!step) return 'straight';
+  if (step.type === 'arrive') return 'flag';
+  if (step.type.includes('roundabout') || step.type.includes('rotary')) return 'roundabout';
   switch (step.modifier) {
     case 'left':
     case 'sharp left':
-      return '↰';
+    case 'slight left':
+      return 'turn_left';
     case 'right':
     case 'sharp right':
-      return '↱';
-    case 'slight left':
-      return '↖';
     case 'slight right':
-      return '↗';
+      return 'turn_right';
     case 'uturn':
-      return '↶';
+      return 'u_turn';
     default:
-      return '↑';
+      return 'straight';
   }
 }

@@ -9,7 +9,8 @@ import { LANGS, LANG_NAMES, type Lang } from '../i18n/strings';
 import { AVATARS } from '../catalog';
 import { errorKey } from '../errors';
 import { Avatar, Btn, Txt } from '../components/ui';
-import { radius, space } from '../theme';
+import { brand, radius, space, typeface } from '../theme';
+import { Icon, Lockup, Mark, RouteLine } from '../brand/Brand';
 
 type Stage = 'lang' | 'welcome' | 'phone' | 'code' | 'profile';
 
@@ -61,10 +62,13 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
       setStage('profile');
     });
 
-  const input = [s.input, { backgroundColor: c.cardAlt, color: c.text, borderColor: c.border }];
+  const input = [s.input, { backgroundColor: c.card, color: c.text, borderColor: c.border, ...typeface(effectiveLang, 'ui', '500', 18) }];
+  // Language & welcome sit on the signature: Mint on Midnight Violet (8.1:1).
+  const hero = stage === 'lang' || stage === 'welcome';
+  const rtl = row === 'row-reverse';
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: hero ? brand.midnight : c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={[s.wrap, { paddingTop: insets.top + space(8), paddingBottom: insets.bottom + space(6) }]} keyboardShouldPersistTaps="handled">
         {(stage !== 'profile' || start === 'profile') && (stage !== start || onCancel) ? (
           <Pressable
@@ -74,14 +78,25 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
             }}
             style={{ alignSelf: row === 'row' ? 'flex-start' : 'flex-end', marginBottom: space(4) }}
           >
-            <Txt style={{ color: c.primary }} weight="600">{t('back')}</Txt>
+            <View style={{ flexDirection: row, alignItems: 'center' }}>
+              <Icon name={rtl ? 'forward' : 'back'} size={22} color={hero ? brand.mint : c.link} />
+              <Txt color={hero ? brand.mint : c.link} weight="600" style={{ marginHorizontal: space(1) }}>{t('back')}</Txt>
+            </View>
           </Pressable>
         ) : null}
 
         {stage === 'lang' && (
           <View>
-            <Txt size={44} weight="800" center style={{ color: c.primary, marginBottom: space(2) }}>eloo</Txt>
-            <Txt size={20} weight="700" center style={{ marginBottom: space(8) }}>{t('chooseLanguage')}</Txt>
+            <View style={{ alignItems: 'center', marginBottom: space(6) }}>
+              <Mark height={110} color={brand.mint} />
+            </View>
+            {/* Bilingual lockup: English left, Arabic right, mark at the centre. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space(3) }}>
+              <Txt size={34} color={brand.mint} latinDigits style={{ fontFamily: 'Outfit-SemiBold', fontSize: 36 }}>eloo</Txt>
+              <View style={{ width: 2, height: 30, backgroundColor: brand.violetMid }} />
+              <Txt size={30} color={brand.mint} style={{ fontFamily: 'ReadexPro-SemiBold', fontSize: 32 }}>إيلو</Txt>
+            </View>
+            <Txt size={20} weight="600" center color="#FFFFFF" style={{ marginTop: space(6), marginBottom: space(6) }}>{t('chooseLanguage')}</Txt>
             {LANGS.map((l: Lang) => (
               <Btn
                 key={l}
@@ -99,10 +114,15 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
 
         {stage === 'welcome' && (
           <View>
-            <Txt size={44} weight="800" center style={{ color: c.primary }}>eloo</Txt>
-            <Txt size={28} weight="800" center style={{ marginTop: space(6) }}>{t('welcomeTitle')}</Txt>
-            <Txt size={17} muted center style={{ marginTop: space(3), marginBottom: space(10) }}>{t('welcomeBody')}</Txt>
-            <Btn title={t('continuePhone')} icon="📱" onPress={() => setStage('phone')} style={{ marginBottom: space(3) }} />
+            <View style={{ alignItems: 'center' }}>
+              <Lockup height={40} lang={effectiveLang} />
+            </View>
+            <View style={{ alignItems: 'center', marginTop: space(6) }}>
+              <RouteLine width={300} color={brand.mint} strokeWidth={16} rtl={rtl} />
+            </View>
+            <Txt size={32} weight="600" center color="#FFFFFF" style={{ marginTop: space(6) }}>{t('welcomeTitle')}</Txt>
+            <Txt size={17} center color={brand.lilac} kind="body" style={{ marginTop: space(3), marginBottom: space(10) }}>{t('welcomeBody')}</Txt>
+            <Btn title={t('continuePhone')} icon="phone" onPress={() => setStage('phone')} style={{ marginBottom: space(3) }} />
             <Btn
               title={t('continueGuest')}
               variant="secondary"
@@ -117,11 +137,11 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
 
         {stage === 'phone' && (
           <View>
-            <Txt size={26} weight="800">{t('phoneTitle')}</Txt>
+            <Txt size={28} weight="600">{t('phoneTitle')}</Txt>
             <Txt muted style={{ marginTop: space(2), marginBottom: space(6) }}>{t('phoneHint')}</Txt>
             <View style={[s.phoneRow, { flexDirection: 'row' /* phone numbers are always LTR */ }]}>
               <View style={[s.prefix, { backgroundColor: c.cardAlt, borderColor: c.border }]}>
-                <Txt weight="700">🇮🇶 +964</Txt>
+                <Txt weight="600" latinDigits>+964</Txt>
               </View>
               <TextInput
                 value={phone}
@@ -132,7 +152,7 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
                 textContentType="telephoneNumber"
                 autoComplete="tel"
                 autoFocus
-                style={[...input, { flex: 1, textAlign: 'left', writingDirection: 'ltr' }]}
+                style={[...input, { flex: 1, textAlign: 'left', writingDirection: 'ltr', fontFamily: 'Inter-Medium' }]}
               />
             </View>
             <Btn title={t('sendCode')} onPress={sendCode} loading={busy} disabled={phone.replace(/\D/g, '').length < 10} style={{ marginTop: space(6) }} />
@@ -141,7 +161,7 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
 
         {stage === 'code' && (
           <View>
-            <Txt size={26} weight="800">{t('codeTitle')}</Txt>
+            <Txt size={28} weight="600">{t('codeTitle')}</Txt>
             <Txt muted style={{ marginTop: space(2), marginBottom: space(6) }}>{t('codeSentTo', { phone: '⁦' + normalized + '⁩' })}</Txt>
             <TextInput
               value={code}
@@ -157,7 +177,7 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
               maxLength={6}
               placeholder="••••••"
               placeholderTextColor={c.muted}
-              style={[...input, { fontSize: 30, letterSpacing: 12, textAlign: 'center' }]}
+              style={[...input, { fontSize: 30, letterSpacing: 12, textAlign: 'center', fontFamily: 'Outfit-SemiBold' }]}
             />
             <Btn title={t('verify')} onPress={() => verify(code)} loading={busy} disabled={code.length !== 6} style={{ marginTop: space(6) }} />
             <Btn
@@ -172,7 +192,7 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
 
         {stage === 'profile' && (
           <View>
-            <Txt size={26} weight="800" center>{t('profileTitle')}</Txt>
+            <Txt size={28} weight="600" center>{t('profileTitle')}</Txt>
             <View style={{ alignItems: 'center', marginVertical: space(6) }}>
               <Avatar id={avatar} size={96} />
             </View>
@@ -208,7 +228,7 @@ export function Onboarding({ start = 'lang', onDone, onCancel }: { start?: Stage
           </View>
         )}
 
-        {error ? <Txt center style={{ color: c.danger, marginTop: space(4) }} weight="600">{error}</Txt> : null}
+        {error ? <Txt center color={hero ? brand.coral : c.danger} style={{ marginTop: space(4) }} weight="600">{error}</Txt> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

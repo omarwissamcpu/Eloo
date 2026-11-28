@@ -9,6 +9,7 @@ import { useSession } from '../state/session';
 import { errorKey } from '../errors';
 import type { StringKey } from '../i18n/strings';
 import { Btn, Chip, Sheet, Txt } from './ui';
+import { Icon } from '../brand/Brand';
 import { radius, space } from '../theme';
 
 type Props = {
@@ -52,9 +53,10 @@ export function ReportSheet({ visible, onClose, position, onReported }: Props) {
 
   return (
     <Sheet visible={visible} onClose={onClose}>
-      <Txt size={22} weight="800" style={{ marginBottom: space(4) }}>
-        {type ? `${type.icon} ${t(('inc_' + type.key) as StringKey)}` : t('whatsHappening')}
-      </Txt>
+      <View style={{ flexDirection: row, alignItems: 'center', marginBottom: space(4) }}>
+        {type ? <View style={[s.iconSmall, { backgroundColor: type.color }]}><Icon name={type.icon} size={20} color="#12262E" /></View> : null}
+        <Txt size={22} weight="600" style={{ flex: 1 }}>{type ? t(('inc_' + type.key) as StringKey) : t('whatsHappening')}</Txt>
+      </View>
 
       {!type ? (
         <View style={[s.grid, { flexDirection: row }]}>
@@ -66,9 +68,9 @@ export function ReportSheet({ visible, onClose, position, onReported }: Props) {
               style={({ pressed }) => [s.tile, { backgroundColor: c.cardAlt, opacity: pressed ? 0.7 : 1 }]}
             >
               <View style={[s.iconCircle, { backgroundColor: tp.color }]}>
-                <Txt size={28} center>{tp.icon}</Txt>
+                <Icon name={tp.icon} size={28} color="#12262E" />
               </View>
-              <Txt size={14} weight="700" center numberOfLines={2}>{t(('inc_' + tp.key) as StringKey)}</Txt>
+              <Txt size={14} weight="500" center numberOfLines={2}>{t(('inc_' + tp.key) as StringKey)}</Txt>
             </Pressable>
           ))}
         </View>
@@ -91,5 +93,6 @@ export function ReportSheet({ visible, onClose, position, onReported }: Props) {
 const s = StyleSheet.create({
   grid: { flexWrap: 'wrap', justifyContent: 'space-between' },
   tile: { width: '31%', borderRadius: radius.md, paddingVertical: space(3), paddingHorizontal: space(1), alignItems: 'center', marginBottom: space(3) },
+  iconSmall: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginHorizontal: space(2) },
   iconCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: space(2) },
 });

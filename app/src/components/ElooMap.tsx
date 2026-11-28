@@ -1,6 +1,6 @@
 // The map: OpenStreetMap tiles, user location, route lines, incident pins.
 import React, { forwardRef, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import {
   Camera,
   GeoJSONSource,
@@ -14,6 +14,8 @@ import type { Incident, LatLng, Mode, Route } from '../api';
 import { DEFAULT_CENTER, MAP_STYLES } from '../config';
 import { typeOf } from '../catalog';
 import { useSettings } from '../state/settings';
+import { Pin } from '../brand/Brand';
+import { brand } from '../theme';
 
 type Props = {
   navigating: boolean;
@@ -35,8 +37,9 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
 ) {
   const { scheme, c, map3d } = useSettings();
 
-  // Walking routes are dotted and bike routes dashed; road vehicles get a solid line.
-  const dash = travelMode === 'walk' ? { 'line-dasharray': [0.1, 2] } : travelMode === 'bike' ? { 'line-dasharray': [2, 1.5] } : {};
+  // Route lines by mode (brand p. 27): car solid 10 px Mint with Ink casing, bike dashed 8 px, walk dotted 8 px.
+  const footOrBike = travelMode === 'walk' || travelMode === 'bike';
+  const dash = travelMode === 'walk' ? { 'line-dasharray': [0.1, 1.8] } : travelMode === 'bike' ? { 'line-dasharray': [1.6, 1.2] } : {};
 
   const routeData = useMemo<GeoJSON.FeatureCollection>(
     () => ({
@@ -94,10 +97,10 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
           <Layer
             id="route-casing"
             type="line"
-            layout={{ 'line-cap': 'round', 'line-join': 'round', visibility: travelMode === 'walk' || travelMode === 'bike' ? 'none' : 'visible' }}
+            layout={{ 'line-cap': 'round', 'line-join': 'round', visibility: footOrBike ? 'none' : 'visible' }}
             paint={{
               'line-color': ['case', ['get', 'selected'], c.routeCasing, c.routeAlt],
-              'line-width': ['case', ['get', 'selected'], 11, 8],
+              'line-width': ['case', ['get', 'selected'], 14, 9],
             }}
           />
           <Layer
@@ -105,8 +108,8 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
             type="line"
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              'line-color': ['case', ['get', 'selected'], c.routeMain, scheme === 'dark' ? '#3A4652' : '#C9D3DD'],
-              'line-width': ['case', ['get', 'selected'], 7, 5],
+              'line-color': ['case', ['get', 'selected'], footOrBike && scheme === 'light' ? brand.mintDeep : c.routeMain, c.routeAlt],
+              'line-width': ['case', ['get', 'selected'], footOrBike ? 8 : 10, 6],
               ...dash,
             }}
           />
@@ -117,36 +120,16 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
         const type = typeOf(inc.type);
         return (
           <Marker key={inc.id} id={inc.id} lngLat={[inc.lng, inc.lat]} anchor="bottom" onPress={() => onIncidentPress(inc)}>
-            <View style={[s.pin, { backgroundColor: type.color }]}>
-              <Text style={s.pinIcon}>{type.icon}</Text>
-            </View>
+            <Pin name={type.icon} color={type.color} size={38} />
           </Marker>
         );
       })}
 
       {destination && (
         <Marker id="destination" lngLat={[destination.lng, destination.lat]} anchor="bottom">
-          <Text style={{ fontSize: 40 }}>📍</Text>
+          <Pin name="place" color={brand.violet} iconColor="#FFFFFF" size={40} />
         </Marker>
       )}
     </Map>
   );
-});
-
-const s = StyleSheet.create({
-  pin: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: '#fff',
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  pinIcon: { fontSize: 18 },
 });

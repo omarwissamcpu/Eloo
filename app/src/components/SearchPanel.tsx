@@ -8,7 +8,8 @@ import { useSession } from '../state/session';
 import { fmtDistance } from '../format';
 import { distance } from '../nav/geo';
 import { Txt } from './ui';
-import { radius, space } from '../theme';
+import { radius, space, typeface } from '../theme';
+import { Icon, type IconName } from '../brand/Brand';
 
 export type Destination = { name: string; address: string; lat: number; lng: number };
 export type SearchPurpose = 'go' | 'home' | 'work';
@@ -22,7 +23,7 @@ type Props = {
 };
 
 export function SearchPanel({ purpose, near, onPick, onClose, onAskSet }: Props) {
-  const { c, t, row, rtl } = useSettings();
+  const { c, t, row, rtl, effectiveLang } = useSettings();
   const { call, places } = useSession();
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
@@ -65,9 +66,9 @@ export function SearchPanel({ purpose, near, onPick, onClose, onAskSet }: Props)
       onPress={() => (p ? onPick(fromPlace(p, t(kind))) : onAskSet(kind))}
       style={({ pressed }) => [s.shortcut, { backgroundColor: c.cardAlt, flexDirection: row, opacity: pressed ? 0.7 : 1 }]}
     >
-      <Txt size={22}>{kind === 'home' ? '🏠' : '💼'}</Txt>
+      <View style={[s.iconDot, { backgroundColor: c.primary }]}><Icon name={kind} size={20} color={c.primaryText} /></View>
       <View style={{ marginHorizontal: space(2), flex: 1 }}>
-        <Txt weight="700">{t(kind)}</Txt>
+        <Txt weight="600">{t(kind)}</Txt>
         <Txt size={13} muted numberOfLines={1}>{p ? p.address || p.label || '' : t(kind === 'home' ? 'setHome' : 'setWork')}</Txt>
       </View>
     </Pressable>
@@ -79,9 +80,9 @@ export function SearchPanel({ purpose, near, onPick, onClose, onAskSet }: Props)
         {shortcut('home', home)}
         {shortcut('work', work)}
       </View>
-      {favorites.length > 0 && <Txt weight="700" muted size={13} style={{ marginBottom: space(2) }}>{t('favorites')}</Txt>}
+      {favorites.length > 0 && <Txt weight="600" muted size={13} style={{ marginBottom: space(2) }}>{t('favorites')}</Txt>}
       {favorites.map((p) => (
-        <Row key={p.id} icon="⭐" title={p.label || p.address || ''} subtitle={p.address || ''} onPress={() => onPick(fromPlace(p, ''))} />
+        <Row key={p.id} icon="favorite" title={p.label || p.address || ''} subtitle={p.address || ''} onPress={() => onPick(fromPlace(p, ''))} />
       ))}
     </View>
   ) : purpose !== 'go' ? (
@@ -92,7 +93,7 @@ export function SearchPanel({ purpose, near, onPick, onClose, onAskSet }: Props)
     <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, paddingTop: insets.top + space(2) }]}>
       <View style={[s.bar, { flexDirection: row, backgroundColor: c.card, borderColor: c.border }]}>
         <Pressable onPress={onClose} hitSlop={12} style={{ paddingHorizontal: space(2) }}>
-          <Txt size={22}>{rtl ? '→' : '←'}</Txt>
+          <Icon name={rtl ? 'forward' : 'back'} size={24} color={c.text} />
         </Pressable>
         <TextInput
           value={q}
@@ -101,9 +102,9 @@ export function SearchPanel({ purpose, near, onPick, onClose, onAskSet }: Props)
           placeholder={t('searchPlaceholder')}
           placeholderTextColor={c.muted}
           returnKeyType="search"
-          style={[s.input, { color: c.text, textAlign: rtl ? 'right' : 'left' }]}
+          style={[s.input, { color: c.text, textAlign: rtl ? 'right' : 'left', ...typeface(effectiveLang, 'ui', '400', 17) }]}
         />
-        {loading ? <ActivityIndicator style={{ marginHorizontal: space(2) }} /> : null}
+        {loading ? <ActivityIndicator color={c.link} style={{ marginHorizontal: space(2) }} /> : <View style={{ paddingHorizontal: space(2) }}><Icon name="search" size={20} color={c.muted} /></View>}
       </View>
       <FlatList
         data={results}
@@ -114,7 +115,7 @@ export function SearchPanel({ purpose, near, onPick, onClose, onAskSet }: Props)
         ListEmptyComponent={q.trim().length >= 2 && !loading ? <Txt muted center style={{ marginTop: space(6) }}>{t('noResults')}</Txt> : undefined}
         renderItem={({ item }) => (
           <Row
-            icon="📍"
+            icon="place"
             title={item.name}
             subtitle={item.address}
             trailing={near ? fmtDistance(distance([near.lng, near.lat], [item.lng, item.lat]), t) : undefined}
@@ -126,11 +127,11 @@ export function SearchPanel({ purpose, near, onPick, onClose, onAskSet }: Props)
   );
 }
 
-function Row({ icon, title, subtitle, trailing, onPress }: { icon: string; title: string; subtitle: string; trailing?: string; onPress: () => void }) {
-  const { c, row } = useSettings();
+function Row({ icon, title, subtitle, trailing, onPress }: { icon: IconName; title: string; subtitle: string; trailing?: string; onPress: () => void }) {
+  const { c, row, effectiveLang } = useSettings();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.row, { flexDirection: row, borderColor: c.border, opacity: pressed ? 0.6 : 1 }]}>
-      <Txt size={20}>{icon}</Txt>
+      <Icon name={icon} size={22} color={c.muted} />
       <View style={{ flex: 1, marginHorizontal: space(3) }}>
         <Txt weight="600" numberOfLines={1}>{title}</Txt>
         {subtitle ? <Txt size={13} muted numberOfLines={1}>{subtitle}</Txt> : null}
@@ -144,5 +145,6 @@ const s = StyleSheet.create({
   bar: { marginHorizontal: space(4), borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', paddingHorizontal: space(2), minHeight: 54 },
   input: { flex: 1, fontSize: 17, paddingHorizontal: space(2), minHeight: 50 },
   shortcut: { flex: 1, borderRadius: radius.md, padding: space(3), alignItems: 'center' },
+  iconDot: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   row: { alignItems: 'center', paddingVertical: space(3.5), borderBottomWidth: StyleSheet.hairlineWidth },
 });

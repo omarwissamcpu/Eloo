@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SettingsProvider, useSettings } from './src/state/settings';
 import { SessionProvider, useSession } from './src/state/session';
 import { Onboarding } from './src/screens/Onboarding';
 import { MapScreen } from './src/screens/MapScreen';
+
+// Keep the Mint splash (brand p. 36) up until settings and session have loaded.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 400, fade: true });
 
 function Root() {
   const settings = useSettings();
@@ -19,17 +24,15 @@ function Root() {
     else if (!session.token) setOnboarding(true);
   }, [settings.ready, session.ready, session.token, settings.lang, onboarding]);
 
-  if (onboarding === null) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: settings.c.bg }}>
-        <ActivityIndicator color={settings.c.primary} />
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (onboarding !== null) SplashScreen.hideAsync().catch(() => {});
+  }, [onboarding]);
+
+  if (onboarding === null) return <View style={{ flex: 1, backgroundColor: '#68DBC0' }} />;
 
   return (
     <>
-      <StatusBar style={settings.scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={onboarding || settings.scheme === 'dark' ? 'light' : 'dark'} />
       {onboarding ? <Onboarding onDone={() => setOnboarding(false)} /> : <MapScreen />}
     </>
   );

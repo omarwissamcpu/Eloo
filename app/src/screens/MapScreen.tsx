@@ -24,12 +24,13 @@ import { ReportSheet } from '../components/ReportSheet';
 import { IncidentSheet } from '../components/IncidentSheet';
 import { Avatar, Btn, Card, RoundButton, Sheet, Txt, shadowStyle } from '../components/ui';
 import { Settings } from './Settings';
-import { radius, space } from '../theme';
+import { brand, radius, space } from '../theme';
+import { Icon, Mark } from '../brand/Brand';
 
 type Me = LatLng & { heading: number };
 
 export function MapScreen() {
-  const { c, t, row, voiceOn, voiceId, effectiveLang, defaultMode } = useSettings();
+  const { c, t, row, voiceOn, voiceId, effectiveLang, defaultMode, scheme } = useSettings();
   const session = useSession();
   const insets = useSafeAreaInsets();
   const camera = useRef<CameraRef>(null);
@@ -246,8 +247,9 @@ export function MapScreen() {
         <>
           <View style={[s.topBar, { top: insets.top + space(2), flexDirection: row }]}>
             <Pressable onPress={() => setSearch('go')} style={[s.searchPill, { backgroundColor: c.card, flexDirection: row }]}>
-              <Txt size={18}>🔍</Txt>
-              <Txt muted size={17} style={{ flex: 1, marginHorizontal: space(2) }}>{t('searchPlaceholder')}</Txt>
+              <Mark height={20} color={scheme === 'dark' ? brand.mint : brand.midnight} />
+              <Txt muted size={17} style={{ flex: 1, marginHorizontal: space(3) }}>{t('searchPlaceholder')}</Txt>
+              <Icon name="search" size={22} color={c.muted} />
             </Pressable>
             <Pressable onPress={() => setShowSettings(true)} style={[s.avatarBtn, { backgroundColor: c.card }]} accessibilityLabel={t('settings')}>
               <Avatar id={session.user?.avatar} size={44} />
@@ -256,31 +258,31 @@ export function MapScreen() {
 
           {permission === 'denied' && (
             <Card style={[s.permission, { top: insets.top + 80 }]}>
-              <Txt weight="800">{t('locationNeeded')}</Txt>
+              <Txt weight="600">{t('locationNeeded')}</Txt>
               <Txt muted size={14} style={{ marginVertical: space(2) }}>{t('locationNeededBody')}</Txt>
               <Btn small title={t('openSettings')} onPress={() => Linking.openSettings()} />
             </Card>
           )}
 
           <View style={[s.sideStack, { bottom: insets.bottom + space(8), [row === 'row' ? 'right' : 'left']: space(4) }]}>
-            <RoundButton icon="◎" label="My location" onPress={recenter} style={{ marginBottom: space(3) }} />
-            <RoundButton icon="⚠️" label={t('report')} onPress={() => setReportOpen(true)} color={c.warning} />
+            <RoundButton icon="recenter" label={t('myLocation')} onPress={recenter} style={{ marginBottom: space(3) }} />
+            <RoundButton icon="report" label={t('report')} onPress={() => setReportOpen(true)} color={c.report} textColor={c.reportText} />
           </View>
         </>
       )}
 
-      {mode !== 'preview' && (
+      {mode === 'browse' && (
         <Pressable
           onPress={() => Linking.openURL(`tel:${EMERGENCY_NUMBER}`)}
           accessibilityRole="button"
           accessibilityLabel={t('call911')}
           style={({ pressed }) => [
             s.sos,
-            { backgroundColor: c.danger, opacity: pressed ? 0.85 : 1, bottom: (mode === 'nav' ? 110 + space(10) : insets.bottom + space(8)), [row === 'row' ? 'left' : 'right']: space(4) },
+            { backgroundColor: c.danger, opacity: pressed ? 0.85 : 1, bottom: insets.bottom + space(8), [row === 'row' ? 'left' : 'right']: space(4) },
           ]}
         >
-          <Txt size={13} weight="800" style={{ color: '#fff' }} center>SOS</Txt>
-          <Txt size={18} weight="800" style={{ color: '#fff' }} center>{EMERGENCY_NUMBER}</Txt>
+          <Icon name="emergency" size={22} color="#FFFFFF" />
+          <Txt size={13} weight="700" color="#FFFFFF" center latinDigits>{EMERGENCY_NUMBER}</Txt>
         </Pressable>
       )}
 
@@ -337,8 +339,11 @@ export function MapScreen() {
       <Sheet visible={!!summary} onClose={() => setSummary(null)}>
         {summary ? (
           <View style={{ gap: space(3) }}>
-            <Txt size={22} weight="800">{t('tripDone')}</Txt>
-            <Txt muted>{modeOf(summary.mode).icon} {placeLabel(summary.from)} {row === 'row' ? '→' : '←'} {placeLabel(summary.to)}</Txt>
+            <Txt size={22} weight="600">{t('tripDone')}</Txt>
+            <View style={{ flexDirection: row, alignItems: 'center', gap: space(2) }}>
+              <Icon name={modeOf(summary.mode).icon} size={20} color={c.muted} />
+              <Txt muted style={{ flex: 1 }} numberOfLines={1}>{placeLabel(summary.from)} {row === 'row' ? '→' : '←'} {placeLabel(summary.to)}</Txt>
+            </View>
             <TripStats trip={summary} />
             <View style={{ flexDirection: row, gap: space(3) }}>
               <Btn title={t('done')} variant="secondary" onPress={() => setSummary(null)} style={{ flex: 1 }} />
@@ -350,8 +355,8 @@ export function MapScreen() {
       <IncidentSheet incident={openIncident} me={me} onClose={() => setOpenIncident(null)} onChanged={(inc) => { upsert(inc); setOpenIncident(inc); }} onRemoved={remove} />
 
       {toast && (
-        <View pointerEvents="none" style={[s.toast, { top: insets.top + (mode === 'nav' ? 140 : 76), backgroundColor: c.text }]}>
-          <Txt center weight="700" style={{ color: c.bg }}>{toast}</Txt>
+        <View pointerEvents="none" style={[s.toast, { top: insets.top + (mode === 'nav' ? 140 : 76), backgroundColor: scheme === 'dark' ? brand.mint : brand.ink }]}>
+          <Txt center weight="600" color={scheme === 'dark' ? brand.ink : '#FFFFFF'}>{toast}</Txt>
         </View>
       )}
     </View>

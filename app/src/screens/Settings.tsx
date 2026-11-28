@@ -7,7 +7,8 @@ import { useSession } from '../state/session';
 import { LANGS, LANG_NAMES, type Lang } from '../i18n/strings';
 import { say, speechLang, voices, voicesFor } from '../nav/voice';
 import { instruction, withDistance } from '../nav/instructions';
-import { Avatar, Btn, Card, Chip, Txt } from '../components/ui';
+import { Avatar, BackButton, Btn, Card, Chip, Txt } from '../components/ui';
+import { Icon, Lockup, type IconName } from '../brand/Brand';
 import { Onboarding } from './Onboarding';
 import { MODES } from '../catalog';
 import type { StringKey } from '../i18n/strings';
@@ -46,14 +47,14 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
 
   const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
     <View style={{ marginTop: space(6) }}>
-      <Txt weight="700" muted size={13} style={{ marginBottom: space(2) }}>{title}</Txt>
+      <Txt weight="600" muted size={13} style={{ marginBottom: space(2) }}>{title}</Txt>
       <Card>{children}</Card>
     </View>
   );
 
-  const placeRow = (label: string, icon: string, address: string | null, onSet: () => void, onRemove?: () => void) => (
+  const placeRow = (label: string, icon: IconName, address: string | null, onSet: () => void, onRemove?: () => void) => (
     <View style={[s.placeRow, { flexDirection: row, borderColor: c.border }]}>
-      <Txt size={20}>{icon}</Txt>
+      <Icon name={icon} size={22} color={c.muted} />
       <Pressable onPress={onSet} style={{ flex: 1, marginHorizontal: space(3) }}>
         <Txt weight="600">{label}</Txt>
         <Txt size={13} muted numberOfLines={1}>{address || t('notSet')}</Txt>
@@ -65,14 +66,14 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={[s.header, { paddingTop: insets.top + space(2), flexDirection: row }]}>
-        <Pressable onPress={onClose} hitSlop={12}><Txt size={24}>{rtl ? '→' : '←'}</Txt></Pressable>
-        <Txt size={22} weight="800" style={{ marginHorizontal: space(3) }}>{t('settings')}</Txt>
+        <BackButton onPress={onClose} label={t('back')} />
+        <Txt size={24} weight="600" style={{ marginHorizontal: space(3) }}>{t('settings')}</Txt>
       </View>
       <ScrollView contentContainerStyle={{ padding: space(4), paddingBottom: insets.bottom + space(10) }}>
         <Card style={{ flexDirection: row, alignItems: 'center' }}>
           <Avatar id={u?.avatar} size={60} />
           <View style={{ flex: 1, marginHorizontal: space(3) }}>
-            <Txt size={19} weight="800">{u?.name || (u?.isGuest ? t('continueGuest') : u?.phone) || 'eloo'}</Txt>
+            <Txt size={20} weight="600">{u?.name || (u?.isGuest ? t('continueGuest') : u?.phone) || 'eloo'}</Txt>
             <Txt muted size={14}>{u?.phone ? '⁦' + u.phone + '⁩' : ''}{u?.phone ? ' · ' : ''}{t('points', { n: u?.points ?? 0 })}</Txt>
           </View>
           <Btn small variant="secondary" title={t('editProfile')} onPress={() => setSub('profile')} />
@@ -81,15 +82,15 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
         {u?.isGuest ? (
           <Card style={{ marginTop: space(3) }}>
             <Txt muted>{t('guestNote')}</Txt>
-            <Btn title={t('addPhone')} icon="📱" onPress={() => setSub('phone')} style={{ marginTop: space(3) }} />
+            <Btn title={t('addPhone')} icon="phone" onPress={() => setSub('phone')} style={{ marginTop: space(3) }} />
           </Card>
         ) : null}
 
         <Pressable onPress={onOpenTrips} accessibilityRole="button" style={({ pressed }) => [{ marginTop: space(3), opacity: pressed ? 0.7 : 1 }]}>
           <Card style={{ flexDirection: row, alignItems: 'center' }}>
-            <Txt size={24}>🕘</Txt>
-            <Txt weight="700" style={{ flex: 1, marginHorizontal: space(3) }}>{t('trips')}</Txt>
-            <Txt muted>{rtl ? '‹' : '›'}</Txt>
+            <Icon name="route" size={24} color={c.text} />
+            <Txt weight="600" style={{ flex: 1, marginHorizontal: space(3) }}>{t('trips')}</Txt>
+            <Icon name={rtl ? 'back' : 'forward'} size={20} color={c.muted} />
           </Card>
         </Pressable>
 
@@ -128,7 +129,7 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
             <Chip label={t('voiceOff')} active={!st.voiceOn} onPress={() => st.update({ voiceOn: false })} />
           </View>
           {spokenLang !== effectiveLang ? (
-            <Txt size={13} style={{ color: c.warning, marginVertical: space(2) }}>
+            <Txt size={13} style={{ color: c.link, marginVertical: space(2) }}>
               {t('voiceMissing', { lang: LANG_NAMES[effectiveLang], fallback: LANG_NAMES[spokenLang] })}
             </Txt>
           ) : null}
@@ -141,16 +142,16 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
                   <Chip key={v.identifier} label={v.name} active={st.voiceId === v.identifier} onPress={() => st.update({ voiceId: v.identifier })} />
                 ))}
               </View>
-              <Btn small variant="secondary" icon="🔊" title={t('voiceTest')} onPress={testVoice} style={{ marginTop: space(2), alignSelf: rtl ? 'flex-end' : 'flex-start' }} />
+              <Btn small variant="secondary" icon="voice" title={t('voiceTest')} onPress={testVoice} style={{ marginTop: space(2), alignSelf: rtl ? 'flex-end' : 'flex-start' }} />
             </>
           ) : null}
         </Section>
 
         <Section title={t('favorites')}>
-          {placeRow(t('home'), '🏠', home?.address || home?.label || null, () => onSetPlace('home'), home ? () => session.removePlace(home.id) : undefined)}
-          {placeRow(t('work'), '💼', work?.address || work?.label || null, () => onSetPlace('work'), work ? () => session.removePlace(work.id) : undefined)}
+          {placeRow(t('home'), 'home', home?.address || home?.label || null, () => onSetPlace('home'), home ? () => session.removePlace(home.id) : undefined)}
+          {placeRow(t('work'), 'work', work?.address || work?.label || null, () => onSetPlace('work'), work ? () => session.removePlace(work.id) : undefined)}
           {favorites.map((p) => (
-            <View key={p.id}>{placeRow(p.label || '', '⭐', p.address, () => {}, () => session.removePlace(p.id))}</View>
+            <View key={p.id}>{placeRow(p.label || '', 'favorite', p.address, () => {}, () => session.removePlace(p.id))}</View>
           ))}
         </Section>
 
@@ -169,8 +170,11 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
           />
         </Section>
 
-        <Txt size={12} muted center style={{ marginTop: space(8) }}>{t('osmCredit')}</Txt>
-        <Txt size={12} muted center>eloo 1.0.0</Txt>
+        <View style={{ alignItems: 'center', marginTop: space(10), opacity: 0.9 }}>
+          <Lockup height={22} lang={effectiveLang} markColor={c.link} textColor={c.link} />
+        </View>
+        <Txt size={12} muted center style={{ marginTop: space(3) }}>{t('osmCredit')}</Txt>
+        <Txt size={12} muted center>1.0.0</Txt>
       </ScrollView>
     </View>
   );

@@ -12,8 +12,9 @@ import { fmtClock, fmtDistance, fmtDuration } from '../format';
 import { bounds, type LngLat } from '../nav/geo';
 import { errorKey } from '../errors';
 import type { StringKey } from '../i18n/strings';
-import { Btn, Card, Txt } from '../components/ui';
-import { radius, space } from '../theme';
+import { BackButton, Btn, Card, Txt } from '../components/ui';
+import { Icon, Pin } from '../brand/Brand';
+import { brand, radius, space } from '../theme';
 
 type T = ReturnType<typeof useSettings>['t'];
 
@@ -37,8 +38,8 @@ function Header({ title, onBack }: { title: string; onBack: () => void }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.header, { paddingTop: insets.top + space(2), flexDirection: row }]}>
-      <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button"><Txt size={24}>{rtl ? '→' : '←'}</Txt></Pressable>
-      <Txt size={22} weight="800" style={{ marginHorizontal: space(3) }}>{title}</Txt>
+      <BackButton onPress={onBack} label={title} />
+      <Txt size={24} weight="600" style={{ marginHorizontal: space(3) }}>{title}</Txt>
     </View>
   );
 }
@@ -58,7 +59,7 @@ export function TripStats({ trip }: { trip: Trip }) {
     <View style={[s.grid, { flexDirection: row }]}>
       {items.map(([value, label]) => (
         <View key={label} style={[s.stat, { backgroundColor: c.cardAlt }]}>
-          <Txt size={17} weight="800" center numberOfLines={1}>{value}</Txt>
+          <Txt size={18} weight="600" kind="display" center numberOfLines={1}>{value}</Txt>
           <Txt size={12} muted center>{t(label)}</Txt>
         </View>
       ))}
@@ -90,9 +91,9 @@ export function TripsList({ onBack, onOpen }: { onBack: () => void; onOpen: (id:
           ListEmptyComponent={<Txt muted center style={{ marginTop: space(10) }}>{t('noTrips')}</Txt>}
           renderItem={({ item }) => (
             <Pressable onPress={() => onOpen(item.id)} style={({ pressed }) => [s.trip, { backgroundColor: c.card, flexDirection: row, opacity: pressed ? 0.7 : 1 }]}>
-              <View style={[s.icon, { backgroundColor: c.cardAlt }]}><Txt size={22}>{modeOf(item.mode).icon}</Txt></View>
+              <View style={[s.icon, { backgroundColor: c.primary }]}><Icon name={modeOf(item.mode).icon} size={24} color={c.primaryText} /></View>
               <View style={{ flex: 1, marginHorizontal: space(3) }}>
-                <Txt weight="700" numberOfLines={1}>{placeLabel(item.from)} {rtl ? '←' : '→'} {placeLabel(item.to)}</Txt>
+                <Txt weight="600" numberOfLines={1}>{placeLabel(item.from)} {rtl ? '←' : '→'} {placeLabel(item.to)}</Txt>
                 <Txt size={13} muted>
                   {dayLabel(item.startedAt, t, effectiveLang)} · {fmtClock(new Date(item.startedAt), effectiveLang)}–{fmtClock(new Date(item.endedAt), effectiveLang)}
                 </Txt>
@@ -100,7 +101,7 @@ export function TripsList({ onBack, onOpen }: { onBack: () => void; onOpen: (id:
                   {fmtDuration(item.duration, t)} · {fmtDistance(item.distance, t)}{item.stopCount ? ` · ${item.stopCount} ${t('stops')}` : ''}
                 </Txt>
               </View>
-              <Txt muted>{rtl ? '‹' : '›'}</Txt>
+              <Icon name={rtl ? 'back' : 'forward'} size={20} color={c.muted} />
             </Pressable>
           )}
         />
@@ -151,7 +152,7 @@ export function TripDetailScreen({ id, onBack, onDeleted, onGoAgain }: { id: str
     <View style={{ flexDirection: row, alignItems: 'flex-start', paddingVertical: space(2) }}>
       <View style={[s.dot, { backgroundColor: color, borderColor: c.card, shadowColor: color }]} />
       <View style={{ flex: 1, marginHorizontal: space(3) }}>
-        <Txt weight="700">{title}</Txt>
+        <Txt weight="600">{title}</Txt>
         <Txt size={13} muted>{sub}</Txt>
       </View>
     </View>
@@ -166,28 +167,28 @@ export function TripDetailScreen({ id, onBack, onDeleted, onGoAgain }: { id: str
             <Camera initialViewState={{ bounds: bounds(pts), padding: { top: 30, bottom: 30, left: 30, right: 30 } }} />
             {line && (
               <GeoJSONSource id="trip" data={line}>
-                <Layer id="trip-casing" type="line" layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': c.routeCasing, 'line-width': 8 }} />
-                <Layer id="trip-line" type="line" layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': c.routeMain, 'line-width': 5 }} />
+                <Layer id="trip-casing" type="line" layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': c.routeCasing, 'line-width': 11 }} />
+                <Layer id="trip-line" type="line" layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': c.routeMain, 'line-width': 7 }} />
               </GeoJSONSource>
             )}
-            <Marker id="from" lngLat={[trip.from.lng, trip.from.lat]}><View style={[s.pin, { backgroundColor: c.success }]} /></Marker>
+            <Marker id="from" lngLat={[trip.from.lng, trip.from.lat]}><View style={[s.pin, { backgroundColor: c.primary }]} /></Marker>
             {trip.stops.map((st, i) => (
               <Marker key={i} id={'stop' + i} lngLat={[st.lng, st.lat]}><View style={[s.pin, { backgroundColor: c.warning }]} /></Marker>
             ))}
-            <Marker id="to" lngLat={[trip.to.lng, trip.to.lat]}><View style={[s.pin, { backgroundColor: c.danger }]} /></Marker>
+            <Marker id="to" lngLat={[trip.to.lng, trip.to.lat]}><Pin name="flag" color={brand.violet} iconColor="#FFFFFF" size={30} /></Marker>
           </Map>
         </View>
 
         <View>
-          <Txt size={19} weight="800">{placeLabel(trip.from)} {rtl ? '←' : '→'} {placeLabel(trip.to)}</Txt>
+          <Txt size={20} weight="600">{placeLabel(trip.from)} {rtl ? '←' : '→'} {placeLabel(trip.to)}</Txt>
           <Txt size={14} muted>
-            {modeOf(trip.mode).icon} {t(('mode_' + trip.mode) as StringKey)} · {dayLabel(trip.startedAt, t, effectiveLang)}
+            {t(('mode_' + trip.mode) as StringKey)} · {dayLabel(trip.startedAt, t, effectiveLang)}
           </Txt>
         </View>
 
         <TripStats trip={trip} />
 
-        <Txt weight="700" muted size={13}>{t('stops')}</Txt>
+        <Txt weight="600" muted size={13}>{t('stops')}</Txt>
         <Card style={{ paddingVertical: space(2) }}>
           <Step color={c.success} title={`${t('started')} · ${fmtClock(new Date(trip.startedAt), effectiveLang)}`} sub={placeLabel(trip.from)} />
           {trip.stops.map((st, i) => (
@@ -197,11 +198,11 @@ export function TripDetailScreen({ id, onBack, onDeleted, onGoAgain }: { id: str
         </Card>
 
         <Card style={{ flexDirection: row, justifyContent: 'space-between' }}>
-          <Txt weight="700">{t('yourReports')}</Txt>
+          <Txt weight="600">{t('yourReports')}</Txt>
           <Txt>{trip.reports}</Txt>
         </Card>
 
-        <Btn title={t('goAgain')} icon="➤" onPress={() => onGoAgain(trip)} />
+        <Btn title={t('goAgain')} icon="start" onPress={() => onGoAgain(trip)} />
         <View style={{ flexDirection: row, gap: space(3) }}>
           <Btn title={t('shareTrip')} variant="secondary" onPress={share} style={{ flex: 1 }} />
           <Btn title={t('deleteTrip')} variant="ghost" onPress={remove} style={{ flex: 1 }} />

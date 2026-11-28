@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import type { Incident, LatLng } from '../api';
-import { typeOf } from '../catalog';
+import { commentTone, typeOf } from '../catalog';
 import { useSettings } from '../state/settings';
 import { useSession } from '../state/session';
 import { fmtAgo, fmtDistance } from '../format';
@@ -10,6 +10,7 @@ import { distance } from '../nav/geo';
 import { errorKey } from '../errors';
 import type { StringKey } from '../i18n/strings';
 import { Btn, Chip, Sheet, Txt } from './ui';
+import { Icon } from '../brand/Brand';
 import { space } from '../theme';
 
 type Props = {
@@ -63,10 +64,10 @@ export function IncidentSheet({ incident, me, onClose, onChanged, onRemoved }: P
     <Sheet visible onClose={onClose}>
       <View style={{ flexDirection: row, alignItems: 'center', marginBottom: space(1) }}>
         <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: type.color, alignItems: 'center', justifyContent: 'center' }}>
-          <Txt size={26}>{type.icon}</Txt>
+          <Icon name={type.icon} size={26} color="#12262E" />
         </View>
         <View style={{ flex: 1, marginHorizontal: space(3) }}>
-          <Txt size={20} weight="800">
+          <Txt size={20} weight="600">
             {t(('inc_' + type.key) as StringKey)}
             {incident.subtype ? ` · ${t(('sub_' + incident.subtype) as StringKey)}` : ''}
           </Txt>
@@ -78,18 +79,18 @@ export function IncidentSheet({ incident, me, onClose, onChanged, onRemoved }: P
         </View>
       </View>
 
-      <Txt weight="700" muted size={13} style={{ marginTop: space(4), marginBottom: space(2) }}>{t('quickUpdate')}</Txt>
+      <Txt weight="600" muted size={13} style={{ marginTop: space(4), marginBottom: space(2) }}>{t('quickUpdate')}</Txt>
       <View style={{ flexDirection: row, flexWrap: 'wrap' }}>
         {type.comments.map((k) => (
-          <Chip key={k} label={`${t(('cm_' + k) as StringKey)}${counts[k] ? ` · ${counts[k]}` : ''}`} active={Boolean(counts[k])} onPress={() => !busy && comment(k)} />
+          <Chip key={k} label={`${t(('cm_' + k) as StringKey)}${counts[k] ? ` · ${counts[k]}` : ''}`} tone={commentTone(k)} active={Boolean(counts[k])} onPress={() => !busy && comment(k)} />
         ))}
       </View>
 
       <View style={{ flexDirection: row, gap: space(3), marginTop: space(4) }}>
-        <Btn title={t('stillThere')} icon="👍" onPress={() => vote(true)} disabled={busy} style={{ flex: 1 }} />
-        <Btn title={t('notThere')} icon="👎" variant="secondary" onPress={() => vote(false)} disabled={busy} style={{ flex: 1 }} />
+        <Btn title={t('stillThere')} icon="thumbs_up" onPress={() => vote(true)} disabled={busy} style={{ flex: 1 }} />
+        <Btn title={t('notThere')} icon="thumbs_down" variant="secondary" onPress={() => vote(false)} disabled={busy} style={{ flex: 1 }} />
       </View>
-      {note ? <Txt center weight="600" style={{ marginTop: space(3), color: note === t('thanks') ? c.success : c.danger }}>{note}</Txt> : null}
+      {note ? <Txt center weight="600" style={{ marginTop: space(3), color: note === t('thanks') ? c.link : c.danger }}>{note}</Txt> : null}
     </Sheet>
   );
 }

@@ -7,6 +7,7 @@ import type { StringKey } from '../i18n/strings';
 import { useSettings } from '../state/settings';
 import { fmtClock, fmtDistance, fmtDuration } from '../format';
 import { Btn, Card, Txt } from './ui';
+import { Icon } from '../brand/Brand';
 import { radius, space } from '../theme';
 import type { Destination } from './SearchPanel';
 
@@ -34,14 +35,14 @@ export function RoutePanel({ destination, routes, loading, error, selectedId, on
     <Card style={[s.wrap, { paddingBottom: bottomInset + space(4) }]}>
       <View style={{ flexDirection: row, alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
-          <Txt size={19} weight="800" numberOfLines={1}>{destination.name}</Txt>
+          <Txt size={20} weight="600" kind="display" numberOfLines={1}>{destination.name}</Txt>
           {destination.address ? <Txt size={13} muted numberOfLines={1}>{destination.address}</Txt> : null}
         </View>
         <Pressable onPress={onSave} hitSlop={10} style={s.icon} accessibilityLabel={t('save')}>
-          <Txt size={22}>{saved ? '⭐' : '☆'}</Txt>
+          <Icon name="favorite" size={24} color={saved ? c.link : c.muted} strokeWidth={saved ? 2.6 : 2} />
         </Pressable>
         <Pressable onPress={onClose} hitSlop={10} style={s.icon} accessibilityLabel={t('close')}>
-          <Txt size={22} muted>✕</Txt>
+          <Icon name="close" size={24} color={c.muted} />
         </Pressable>
       </View>
 
@@ -56,8 +57,8 @@ export function RoutePanel({ destination, routes, loading, error, selectedId, on
               onPress={() => onModeChange(m.key)}
               style={[s.mode, { backgroundColor: on ? c.primary : c.cardAlt }]}
             >
-              <Txt size={22} center>{m.icon}</Txt>
-              <Txt size={12} weight="700" center style={{ color: on ? c.primaryText : c.text }}>{t(('mode_' + m.key) as StringKey)}</Txt>
+              <Icon name={m.icon} size={24} color={on ? c.primaryText : c.text} />
+              <Txt size={12} weight="600" center color={on ? c.primaryText : c.text}>{t(('mode_' + m.key) as StringKey)}</Txt>
             </Pressable>
           );
         })}
@@ -81,21 +82,25 @@ export function RoutePanel({ destination, routes, loading, error, selectedId, on
               <Pressable
                 key={r.id}
                 onPress={() => onSelect(r.id)}
-                style={[s.route, { flexDirection: row, borderColor: active ? c.primary : c.border, backgroundColor: active ? c.cardAlt : 'transparent' }]}
+                style={[s.route, { flexDirection: row, borderColor: active ? c.primary : c.border, backgroundColor: active ? c.cardAlt : 'transparent', borderWidth: active ? 2 : 1 }]}
               >
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: row, alignItems: 'center', gap: space(2) }}>
-                    <Txt size={20} weight="800" style={{ color: delayMin >= 5 ? c.warning : c.text }}>{fmtDuration(r.duration, t)}</Txt>
+                    <Txt size={22} weight="600" kind="display">{fmtDuration(r.duration, t)}</Txt>
                     {fastest?.id === r.id && routes.length > 1 ? (
-                      <View style={[s.badge, { backgroundColor: c.success }]}><Txt size={12} weight="700" style={{ color: '#fff' }}>{t('fastest')}</Txt></View>
+                      <View style={[s.badge, { backgroundColor: c.primary }]}><Txt size={12} weight="600" color={c.primaryText}>{t('fastest')}</Txt></View>
                     ) : null}
                   </View>
                   <Txt size={13} muted numberOfLines={1}>
                     {fmtDistance(r.distance, t)} · {t('arriveAt', { time: fmtClock(new Date(Date.now() + r.duration * 1000), effectiveLang) })}
                     {r.summary ? ` · ${r.summary}` : ''}
                   </Txt>
-                  {delayMin >= 1 ? <Txt size={13} weight="600" style={{ color: c.warning }}>{t('trafficDelay', { min: delayMin })}</Txt> : null}
-                  {r.blocked ? <Txt size={13} weight="700" style={{ color: c.danger }}>⛔ {t('blocked')}</Txt> : null}
+                  {delayMin >= 1 ? (
+                    <View style={[s.badge, { backgroundColor: delayMin >= 5 ? c.report : c.warning, alignSelf: row === 'row' ? 'flex-start' : 'flex-end', marginTop: space(1) }]}>
+                      <Txt size={12} weight="600" color={c.primaryText}>{t('trafficDelay', { min: delayMin })}</Txt>
+                    </View>
+                  ) : null}
+                  {r.blocked ? <Txt size={13} weight="600" color={c.danger} style={{ marginTop: space(1) }}>{t('blocked')}</Txt> : null}
                 </View>
               </Pressable>
             );
@@ -103,7 +108,7 @@ export function RoutePanel({ destination, routes, loading, error, selectedId, on
         </ScrollView>
       )}
 
-      <Btn title={t('go')} icon="➤" onPress={onGo} disabled={loading || !selectedId} style={{ marginTop: space(4) }} />
+      <Btn title={t('go')} icon="start" onPress={onGo} disabled={loading || !selectedId} style={{ marginTop: space(4) }} />
     </Card>
   );
 }
