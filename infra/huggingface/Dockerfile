@@ -9,7 +9,7 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,mode=0444,required=true \
     git clone --depth 1 "https://x-access-token:$(cat /run/secrets/GITHUB_TOKEN)@github.com/omarwissamcpu/eloo.git" repo \
     && rm -rf repo/.git
 WORKDIR /src/repo/backend
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --no-audit --no-fund --no-update-notifier
 ENV NODE_ENV=production PORT=4000
 EXPOSE 4000
 USER node
