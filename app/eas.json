@@ -7,15 +7,24 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_API_URL": "http://192.168.1.10:4000/v1" }
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://192.168.1.10:4000/v1"
+      }
     },
     "preview": {
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_API_URL": "https://api-staging.eloo.app/v1" }
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://eloo-xyapzxuv.back4.app/v1"
+      }
     },
     "production": {
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_API_URL": "https://api.eloo.app/v1" }
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.eloo.app/v1"
+      }
     }
   },
   "submit": {

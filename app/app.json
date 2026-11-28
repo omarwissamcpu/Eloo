@@ -41,8 +41,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": ""
+        "projectId": "49a64e47-13fd-4ba7-b4c8-990c45f0a519"
       }
-    }
+    },
+    "owner": "eloomaps"
   }
 }
