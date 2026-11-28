@@ -9,7 +9,8 @@ import { geohash } from '../src/geo.js';
 
 // A straight east-bound road in Baghdad (Karrada area), ~1.1 km, 10 segments.
 const ROAD = Array.from({ length: 11 }, (_, i) => [44.40 + i * 0.001, 33.30]);
-const fakeOsrm = async ({ mode }) => [
+const seenModes = [];
+const fakeOsrm = async ({ mode }) => { seenModes.push(mode); return [
   {
     distance: 930, duration: 100,
     geometry: { type: 'LineString', coordinates: ROAD },
@@ -28,7 +29,7 @@ const fakeOsrm = async ({ mode }) => [
     geometry: { type: 'LineString', coordinates: [[44.40, 33.30], [44.405, 33.305], [44.41, 33.30]] },
     legs: [{ summary: 'Side road', annotation: { duration: [70, 70], speed: [5.4, 5.4] }, steps: [] }],
   },
-];
+]; };
 const fakeSearch = async ({ q }) => [{ id: 'n1', name: q, address: 'Baghdad', lat: 33.3, lng: 44.4 }];
 
 let ctx, base;
@@ -209,4 +210,52 @@ test('production server creates and keeps its own signing secret', async () => {
   assert.equal(row.value.length, 64);
   await a.close();
   await b.close();
+});
+
+test('travel modes: motorcycle is faster, bike/walk ignore car traffic, unknown mode falls back to car', async () => {
+  const t = await guest();
+  const body = (mode) => ({ from: { lat: 33.30, lng: 44.40 }, to: { lat: 33.30, lng: 44.41 }, mode });
+  const car = (await call('POST', '/route', body('car'), t)).body.routes.find((r) => r.summary === 'Side road');
+  const moto = (await call('POST', '/route', body('motorcycle'), t)).body.routes.find((r) => r.summary === 'Side road');
+  assert.equal(moto.mode, 'motorcycle');
+  assert.ok(moto.duration < car.duration);
+  const walk = (await call('POST', '/route', body('walk'), t)).body.routes.find((r) => r.summary === 'Karrada St');
+  assert.equal(Math.round(walk.duration), 100); // the car jam from the probes test does not slow walkers
+  assert.equal((await call('POST', '/route', body('rocket'), t)).body.routes[0].mode, 'car');
+  assert.ok(seenModes.includes('walk') && seenModes.includes('motorcycle'));
+});
+
+test('trips: save, list, detail, owner only, delete, removed with the account', async () => {
+  const a = await guest(), b = await guest();
+  const start = Date.now() - 24 * 60000;
+  const trip = {
+    mode: 'taxi', from: { label: 'Home', lat: 33.31, lng: 44.36 }, to: { label: 'Al-Mutanabbi St', lat: 33.34, lng: 44.39 },
+    startedAt: start, endedAt: start + 24 * 60000, distance: 6400, maxKmh: 58, trafficDelay: 180, reports: 1, arrived: true,
+    path: [[44.36, 33.31], [44.37, 33.32], [44.39, 33.34], ['bad', 1]],
+    stops: [{ lat: 33.32, lng: 44.37, startedAt: start + 600000, duration: 480 }],
+  };
+  const saved = await call('POST', '/trips', trip, a);
+  assert.equal(saved.status, 201);
+  const tr = saved.body.trip;
+  assert.equal(tr.mode, 'taxi');
+  assert.equal(tr.duration, 1440);
+  assert.equal(tr.avgKmh, 16);
+  assert.equal(tr.path.length, 3);
+  assert.equal(tr.stops[0].duration, 480);
+  assert.equal(tr.points, 3);
+  assert.equal((await call('GET', '/me', null, a)).body.user.points, 3);
+
+  assert.equal((await call('POST', '/trips', { ...trip, endedAt: start - 1 }, a)).status, 400);
+  const list = (await call('GET', '/trips', null, a)).body.trips;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].path, undefined);
+  assert.equal(list[0].stopCount, 1);
+  assert.equal((await call('GET', '/trips', null, b)).body.trips.length, 0);
+  assert.equal((await call('GET', `/trips/${tr.id}`, null, b)).status, 404);
+  assert.equal((await call('GET', `/trips/${tr.id}`, null, a)).body.trip.to.label, 'Al-Mutanabbi St');
+  assert.equal((await call('DELETE', `/trips/${tr.id}`, null, b)).body.deleted, false);
+
+  await call('POST', '/trips', trip, a);
+  await call('DELETE', '/me', null, a);
+  assert.equal((await call('GET', '/trips', null, a)).body.trips.length, 0);
 });

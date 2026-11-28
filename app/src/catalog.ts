@@ -37,3 +37,13 @@ export const AVATARS = {
 
 export const avatarById = (id: string | null | undefined) =>
   [...AVATARS.male, ...AVATARS.female].find((a) => a.id === id) || { id: 'none', emoji: '🙂', bg: '#E5E7EB' };
+
+// V1 travel modes. Bike and walk lines are dashed / dotted on the map.
+export const MODES: { key: import('./api').Mode; icon: string; road: boolean }[] = [
+  { key: 'car', icon: '🚗', road: true },
+  { key: 'motorcycle', icon: '🏍️', road: true },
+  { key: 'taxi', icon: '🚕', road: true },
+  { key: 'bike', icon: '🚲', road: false },
+  { key: 'walk', icon: '🚶', road: false },
+];
+export const modeOf = (key: string | null | undefined) => MODES.find((m) => m.key === key) || MODES[0];

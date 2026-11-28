@@ -17,11 +17,16 @@ mkdir -p data
 echo "Downloading the Iraq OpenStreetMap extract (Geofabrik)…"
 curl -fL -o data/iraq-latest.osm.pbf https://download.geofabrik.de/asia/iraq-latest.osm.pbf
 
-echo "Preparing the car routing graph (takes a few minutes)…"
 IMG=ghcr.io/project-osrm/osrm-backend:latest
-docker run --rm -v "$PWD/data:/data" $IMG osrm-extract -p /opt/car.lua /data/iraq-latest.osm.pbf
-docker run --rm -v "$PWD/data:/data" $IMG osrm-partition /data/iraq-latest.osrm
-docker run --rm -v "$PWD/data:/data" $IMG osrm-customize /data/iraq-latest.osrm
+for profile in car bike foot; do
+  echo "Preparing the $profile routing graph (a few minutes each)…"
+  mkdir -p "data/$profile"
+  cp data/iraq-latest.osm.pbf "data/$profile/"
+  docker run --rm -v "$PWD/data/$profile:/data" $IMG osrm-extract -p "/opt/$profile.lua" /data/iraq-latest.osm.pbf
+  docker run --rm -v "$PWD/data/$profile:/data" $IMG osrm-partition /data/iraq-latest.osrm
+  docker run --rm -v "$PWD/data/$profile:/data" $IMG osrm-customize /data/iraq-latest.osrm
+  rm "data/$profile/iraq-latest.osm.pbf"
+done
 
 printf 'ROUTING_HOST=%s\nSEARCH_HOST=%s\n' "$ROUTING_HOST" "$SEARCH_HOST" > .env
 docker compose up -d
@@ -29,6 +34,8 @@ docker compose up -d
 echo
 echo "Done. Photon downloads its search index on first start (can take a while)."
 echo "Then set on the eloo backend:"
-echo "  OSRM_URL=https://$ROUTING_HOST"
+echo "  OSRM_URL=https://$ROUTING_HOST/car"
+echo "  OSRM_BIKE_URL=https://$ROUTING_HOST/bike"
+echo "  OSRM_FOOT_URL=https://$ROUTING_HOST/foot"
 echo "  PHOTON_URL=https://$SEARCH_HOST"
 echo "To refresh the map later, re-run this script (weekly or monthly)."

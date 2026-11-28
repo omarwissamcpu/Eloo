@@ -4,12 +4,23 @@ import { HttpError, lat, lng, str, num, h } from './util.js';
 import { distanceToLine, bbox } from './geo.js';
 import { penaltyFor, blocksRoute } from './catalog.js';
 
-const PROFILES = { car: 'driving', bike: 'cycling', walk: 'foot' };
+// V1 travel modes. Car-like modes share the car routing graph; bike and walk have their own.
+// factor adjusts ETAs (motorcycles move through Baghdad traffic faster than cars).
+export const MODES = {
+  car: { engine: 'car', road: true, factor: 1 },
+  motorcycle: { engine: 'car', road: true, factor: 0.85 },
+  taxi: { engine: 'car', road: true, factor: 1 },
+  bike: { engine: 'bike', road: false, factor: 1 },
+  walk: { engine: 'foot', road: false, factor: 1 },
+};
 // Iraq, slightly padded. Search results are biased here.
 const IRAQ_BBOX = [38.7, 29.0, 48.7, 37.4];
 
-export function osrmProvider(baseUrl, fetchImpl = fetch) {
+// urls: { car, bike, foot } — one OSRM server (or path) per routing graph.
+export function osrmProvider(urls, fetchImpl = fetch) {
+  const bases = typeof urls === 'string' ? { car: urls, bike: urls, foot: urls } : urls;
   return async function route({ from, to, via = [], mode = 'car', alternatives = true }) {
+    const engine = (MODES[mode] || MODES.car).engine;
     const pts = [from, ...via, to].map((p) => `${p.lng},${p.lat}`).join(';');
     const qs = new URLSearchParams({
       alternatives: alternatives && via.length === 0 ? '3' : 'false',
@@ -18,7 +29,8 @@ export function osrmProvider(baseUrl, fetchImpl = fetch) {
       overview: 'full',
       annotations: 'duration,speed',
     });
-    const url = `${baseUrl}/route/v1/${PROFILES[mode] || 'driving'}/${pts}?${qs}`;
+    // osrm-routed serves one graph per server, so the profile segment is always "driving".
+    const url = `${bases[engine]}/route/v1/driving/${pts}?${qs}`;
     const res = await fetchImpl(url, { headers: { 'User-Agent': 'eloo-backend/1.0' } });
     if (!res.ok) throw new HttpError(502, 'routing_unavailable');
     const data = await res.json();
@@ -73,7 +85,7 @@ function simplifySteps(route) {
 export function routingRoutes(router, auth, deps) {
   const { routeProvider, searchProvider, traffic, incidents } = deps;
 
-  // body: { from: {lat,lng}, to: {lat,lng}, via?: [{lat,lng}], mode?: car|bike|walk, avoid?: ['incident ids'] }
+  // body: { from: {lat,lng}, to: {lat,lng}, via?: [{lat,lng}], mode?: car|motorcycle|taxi|bike|walk }
   router.post('/route', auth, h(async (req, res) => {
     const b = req.body || {};
     const pt = (p, name) => {
@@ -83,7 +95,8 @@ export function routingRoutes(router, auth, deps) {
     const from = pt(b.from, 'from');
     const to = pt(b.to, 'to');
     const via = Array.isArray(b.via) ? b.via.slice(0, 8).map((p) => pt(p, 'via')) : [];
-    const mode = PROFILES[b.mode] ? b.mode : 'car';
+    const mode = MODES[b.mode] ? b.mode : 'car';
+    const m = MODES[mode];
 
     const raw = await routeProvider({ from, to, via, mode });
     if (!raw.length) return res.json({ routes: [] });
@@ -91,7 +104,7 @@ export function routingRoutes(router, auth, deps) {
     const routes = await Promise.all(raw.map(async (r, i) => {
       const coords = r.geometry.coordinates;
       let duration = r.duration, coverage = 0;
-      if (mode === 'car') {
+      if (m.road) {
         const durs = [], speeds = [];
         for (const leg of r.legs) {
           durs.push(...(leg.annotation?.duration || []));
@@ -106,16 +119,18 @@ export function routingRoutes(router, auth, deps) {
         .filter((inc) => distanceToLine([inc.lng, inc.lat], coords) < 30);
       let penalty = 0, blocked = false;
       for (const inc of onRoute) {
-        penalty += penaltyFor(inc.type, inc.subtype);
+        if (m.road) penalty += penaltyFor(inc.type, inc.subtype);
         if (blocksRoute(inc.type, inc.subtype)) blocked = true;
       }
+      duration *= m.factor;
 
       return {
         id: `r${i}`,
         distance: r.distance,
-        baseDuration: r.duration,
+        mode,
+        baseDuration: r.duration * m.factor,
         duration: duration + penalty,
-        trafficDelay: Math.max(0, duration + penalty - r.duration),
+        trafficDelay: Math.max(0, duration + penalty - r.duration * m.factor),
         trafficCoverage: Math.round(coverage * 100) / 100,
         blocked,
         incidents: onRoute.map((x) => x.id),

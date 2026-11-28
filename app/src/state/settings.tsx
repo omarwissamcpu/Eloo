@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 import { getLocales } from 'expo-localization';
 import { strings, isRTLLang, LANGS, type Lang, type StringKey } from '../i18n/strings';
 import { palettes, type Palette } from '../theme';
+import type { Mode } from '../api';
 import { load, store } from './storage';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
@@ -15,9 +16,10 @@ type Settings = {
   voiceOn: boolean;
   voiceId: string | null;
   map3d: boolean;
+  defaultMode: Mode;
 };
 
-const DEFAULTS: Settings = { lang: null, theme: 'auto', voiceOn: true, voiceId: null, map3d: true };
+const DEFAULTS: Settings = { lang: null, theme: 'auto', voiceOn: true, voiceId: null, map3d: true, defaultMode: 'car' };
 
 type Ctx = Settings & {
   ready: boolean;

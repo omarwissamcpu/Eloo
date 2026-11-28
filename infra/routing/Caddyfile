@@ -1,6 +1,14 @@
 {$ROUTING_HOST} {
 	encode gzip
-	reverse_proxy osrm:5000
+	handle_path /car/* {
+		reverse_proxy osrm-car:5000
+	}
+	handle_path /bike/* {
+		reverse_proxy osrm-bike:5000
+	}
+	handle_path /foot/* {
+		reverse_proxy osrm-foot:5000
+	}
 }
 
 {$SEARCH_HOST} {

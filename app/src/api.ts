@@ -61,8 +61,11 @@ export type Step = {
   duration: number;
 };
 
+export type Mode = 'car' | 'motorcycle' | 'taxi' | 'bike' | 'walk';
+
 export type Route = {
   id: string;
+  mode: Mode;
   distance: number;
   baseDuration: number;
   duration: number;
@@ -90,3 +93,28 @@ export type Incident = {
 };
 
 export type LatLng = { lat: number; lng: number };
+
+export type TripPlace = { label: string | null; lat: number; lng: number };
+export type TripStop = { lat: number; lng: number; startedAt: number; duration: number };
+
+/** A trip as the list shows it. */
+export type Trip = {
+  id: string;
+  mode: Mode;
+  from: TripPlace;
+  to: TripPlace;
+  startedAt: number;
+  endedAt: number;
+  distance: number; // m
+  duration: number; // s
+  avgKmh: number;
+  maxKmh: number;
+  trafficDelay: number; // s
+  reports: number;
+  points: number;
+  arrived: boolean;
+  stopCount: number;
+};
+
+/** A trip with its route line and stops (detail view). */
+export type TripDetail = Trip & { path: [number, number][]; stops: TripStop[] };

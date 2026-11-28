@@ -4,10 +4,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Location from 'expo-location';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import type { Route, Step } from '../api';
+import type { Route, Step, TripStop } from '../api';
 import type { Lang } from '../i18n/strings';
 import { NAV } from '../config';
-import { cumulative, nearestVertex, project, type LngLat } from './geo';
+import { cumulative, distance, nearestVertex, project, type LngLat } from './geo';
 import { instruction, isSilent, thenText, withDistance } from './instructions';
 import { say, speechLang, stopSpeaking, voices } from './voice';
 
@@ -22,7 +22,23 @@ export type NavState = {
   rerouting: boolean;
   arrived: boolean;
   weakGps: boolean;
+  /** Ends recording and returns what was driven (for the trip history). */
+  finish: () => RecordedTrip;
 };
+
+export type RecordedTrip = {
+  startedAt: number;
+  endedAt: number;
+  distance: number; // metres actually travelled
+  maxKmh: number;
+  path: LngLat[];
+  stops: TripStop[];
+  arrived: boolean;
+};
+
+const STOP_SPEED = 1; // m/s: below this we are standing still
+const STOP_MIN_MS = 2 * 60 * 1000; // standing still this long counts as a stop
+const PATH_STEP_M = 20; // keep a route point every 20 m
 
 type Options = {
   initialRoute: Route;
@@ -31,9 +47,11 @@ type Options = {
   voiceId: string | null;
   reroute: (from: LngLat, heading: number) => Promise<Route | null>;
   sendProbes: (points: object[]) => Promise<unknown>;
+  /** Road vehicles share anonymous speeds for live traffic; bike and walk don't. */
+  roadMode?: boolean;
 };
 
-export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, sendProbes }: Options): NavState {
+export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, sendProbes, roadMode = true }: Options): NavState {
   const [route, setRoute] = useState(initialRoute);
   const [position, setPosition] = useState<NavState['position']>(null);
   const [along, setAlong] = useState(0);
@@ -53,6 +71,18 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
 
   // Mutable progress that must not trigger re-renders.
   const r = useRef({ index: 0, off: 0, lastReroute: 0, spoken: new Set<string>(), probes: [] as object[], arrived: false });
+  // Trip recorder.
+  const rec = useRef({
+    startedAt: Date.now(),
+    endedAt: 0,
+    distance: 0,
+    maxSpeed: 0,
+    last: null as LngLat | null,
+    path: [] as LngLat[],
+    stops: [] as TripStop[],
+    stillSince: 0,
+    stillAt: null as LngLat | null,
+  });
   const voiceRef = useRef({ on: voiceOn, lang: lang as Lang, id: voiceId as string | null });
 
   // Work out which language/voice the phone can actually speak.
@@ -123,8 +153,29 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
     const accuracy = loc.coords.accuracy ?? 99;
     setPosition({ coord, heading, speed, accuracy });
 
-    if (speed > 0.5 && heading >= 0 && accuracy <= 40) {
+    if (roadMode && speed > 0.5 && heading >= 0 && accuracy <= 40) {
       r.current.probes.push({ lat: coord[1], lng: coord[0], speed, heading, accuracy, ts: loc.timestamp });
+    }
+
+    // Record the trip: distance travelled, top speed, route line and stops.
+    const t = rec.current;
+    if (accuracy <= 40) {
+      if (t.last) {
+        const step = distance(t.last, coord);
+        if (step < 200) t.distance += step; // ignore GPS jumps
+      }
+      t.last = coord;
+      t.maxSpeed = Math.max(t.maxSpeed, speed);
+      const lastKept = t.path[t.path.length - 1];
+      if (!lastKept || distance(lastKept, coord) >= PATH_STEP_M) t.path.push(coord);
+      if (speed < STOP_SPEED) {
+        if (!t.stillSince) { t.stillSince = loc.timestamp; t.stillAt = coord; }
+      } else if (t.stillSince) {
+        const ms = loc.timestamp - t.stillSince;
+        if (ms >= STOP_MIN_MS && t.stillAt) t.stops.push({ lng: t.stillAt[0], lat: t.stillAt[1], startedAt: t.stillSince, duration: Math.round(ms / 1000) });
+        t.stillSince = 0;
+        t.stillAt = null;
+      }
     }
 
     const { coords, cum, stepAlong, total } = prepared;
@@ -155,6 +206,7 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
     const remaining = total - a;
     if (remaining < NAV.arriveMeters) {
       r.current.arrived = true;
+      rec.current.endedAt = Date.now();
       setArrived(true);
       speak('arrive', instruction(route.steps[route.steps.length - 1], voiceRef.current.lang));
       return;
@@ -199,5 +251,18 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
     rerouting,
     arrived,
     weakGps: (position?.accuracy ?? 0) > 50,
+    finish: () => {
+      const t = rec.current;
+      const end = t.endedAt || Date.now();
+      return {
+        startedAt: t.startedAt,
+        endedAt: end,
+        distance: Math.round(t.distance),
+        maxKmh: Math.round(t.maxSpeed * 3.6),
+        path: t.path.length > 1000 ? t.path.filter((_, i) => i % Math.ceil(t.path.length / 1000) === 0) : t.path,
+        stops: t.stops,
+        arrived: r.current.arrived,
+      };
+    },
   };
 }

@@ -19,6 +19,8 @@ A Waze-style navigation app for Iraq. It has two parts:
   - "Still there / Not there" votes; reports voted away disappear.
   - Duplicate reports merge, and reporters build a trust score and points.
   - There is deliberately no "checkpoint/police" type. Use "slowdown" until legal review.
+- **Vehicles (V1):** car, motorcycle, taxi, bike and walking. Car-like modes use live traffic; bike and walk get their own OpenStreetMap routes (dashed / dotted lines). A default vehicle is set in Settings.
+- **Trips:** every navigated trip is recorded (route line, times, distance, average and top speed, stops of 2+ minutes, traffic delay, reports, points). A summary appears when the trip ends; Settings → My trips lists them, and each has a detail page with a map, a stop timeline, Go again, Share and Delete.
 - **One-tap SOS 911** button on the map and while driving.
 - **Accounts**: continue as a guest or sign up with an Iraqi phone number (SMS code). A guest who adds a phone keeps their places. There's also an avatar picker (male/female), profile editing and account deletion, which the App Store requires.
 - **Crowd-sourced traffic**: while driving, the app sends anonymous speed samples. The server turns them into live speeds per road and direction, which feed the ETAs.
@@ -88,7 +90,7 @@ On render.com choose **New → Blueprint**, pick this repo. `render.yaml` create
 
 ## Not in V1 (planned for V2+)
 
-CarPlay / Android Auto, offline maps, satellite view, walking/bike/transit modes, multi-stop, trip history, calendar sync, hiking/compass, family live location, speed cameras and limits, lane guidance, background navigation with the screen off, admin dashboard for moderating reports, and the premium tier.
+CarPlay / Android Auto, offline maps, satellite view, truck and public-transport modes, multi-stop, calendar sync, hiking/compass, family live location, speed cameras and limits, lane guidance, background navigation with the screen off, admin dashboard for moderating reports, and the premium tier.
 
 ## Code map
 

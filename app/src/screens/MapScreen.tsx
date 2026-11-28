@@ -4,7 +4,11 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import type { CameraRef } from '@maplibre/maplibre-react-native';
-import type { Incident, LatLng, Route } from '../api';
+import type { Incident, LatLng, Mode, Route, TripDetail } from '../api';
+import { modeOf } from '../catalog';
+import { distance as geoDistance } from '../nav/geo';
+import type { RecordedTrip } from '../nav/useNavigation';
+import { TripsList, TripDetailScreen, TripStats, placeLabel } from './Trips';
 import { EMERGENCY_NUMBER } from '../config';
 import { useSettings } from '../state/settings';
 import { useSession } from '../state/session';
@@ -18,14 +22,14 @@ import { RoutePanel } from '../components/RoutePanel';
 import { NavPanel } from '../components/NavPanel';
 import { ReportSheet } from '../components/ReportSheet';
 import { IncidentSheet } from '../components/IncidentSheet';
-import { Avatar, Btn, Card, RoundButton, Txt, shadowStyle } from '../components/ui';
+import { Avatar, Btn, Card, RoundButton, Sheet, Txt, shadowStyle } from '../components/ui';
 import { Settings } from './Settings';
 import { radius, space } from '../theme';
 
 type Me = LatLng & { heading: number };
 
 export function MapScreen() {
-  const { c, t, row, voiceOn, voiceId, effectiveLang } = useSettings();
+  const { c, t, row, voiceOn, voiceId, effectiveLang, defaultMode } = useSettings();
   const session = useSession();
   const insets = useSafeAreaInsets();
   const camera = useRef<CameraRef>(null);
@@ -36,7 +40,14 @@ export function MapScreen() {
   const [mode, setMode] = useState<'browse' | 'preview' | 'nav'>('browse');
   const [search, setSearch] = useState<SearchPurpose | null>(null);
   const [backToSettings, setBackToSettings] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [page, setPage] = useState<'map' | 'settings' | 'trips' | 'trip'>('map');
+  const [tripId, setTripId] = useState<string | null>(null);
+  const [summary, setSummary] = useState<TripDetail | null>(null);
+  const [travelMode, setTravelMode] = useState<Mode>(defaultMode);
+  const finishRef = useRef<(() => RecordedTrip) | null>(null);
+  const navReports = useRef(0);
+  const startPlace = useRef<{ label: string | null; lat: number; lng: number } | null>(null);
+  const setShowSettings = (on: boolean) => setPage(on ? 'settings' : 'map');
   const [destination, setDestination] = useState<Destination | null>(null);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -79,12 +90,18 @@ export function MapScreen() {
 
   // ---- Routing -------------------------------------------------------------
   const fetchRoutes = useCallback(
-    async (from: LatLng, to: LatLng) => (await session.call<{ routes: Route[] }>('/route', { body: { from, to, mode: 'car' } })).routes,
+    async (from: LatLng, to: LatLng, m: Mode) => (await session.call<{ routes: Route[] }>('/route', { body: { from, to, mode: m } })).routes,
     [session],
   );
 
+  // Follow the default vehicle from Settings while not planning a trip.
+  useEffect(() => {
+    if (mode === 'browse') setTravelMode(defaultMode);
+  }, [defaultMode, mode]);
+
   const preview = useCallback(
-    async (d: Destination) => {
+    async (d: Destination, m: Mode = travelMode) => {
+      setTravelMode(m);
       setDestination(d);
       setMode('preview');
       setRoutes([]);
@@ -97,7 +114,7 @@ export function MapScreen() {
       }
       setRouteLoading(true);
       try {
-        const rs = await fetchRoutes(me, d);
+        const rs = await fetchRoutes(me, d, m);
         setRoutes(rs);
         setSelectedId(rs[0]?.id ?? null);
         if (rs.length) {
@@ -110,8 +127,44 @@ export function MapScreen() {
         setRouteLoading(false);
       }
     },
-    [me, fetchRoutes, insets.top, t],
+    [me, fetchRoutes, insets.top, t, travelMode],
   );
+
+  // Label the start of a trip with a saved place when we are at one.
+  const labelFor = (p: LatLng) => {
+    const near = session.places.find((x) => geoDistance([x.lng, x.lat], [p.lng, p.lat]) < 200);
+    return near ? (near.kind === 'favorite' ? near.label : t(near.kind)) : null;
+  };
+
+  const startNav = () => {
+    if (!me) return;
+    navReports.current = 0;
+    startPlace.current = { label: labelFor(me), lat: me.lat, lng: me.lng };
+    setMode('nav');
+  };
+
+  const endNav = async (sel: Route | null, dest: Destination | null) => {
+    const rec = finishRef.current?.();
+    finishRef.current = null;
+    closePreview();
+    recenter();
+    if (!rec || !dest || !startPlace.current || rec.distance < 50) return; // nothing worth keeping
+    try {
+      const r = await session.call<{ trip: TripDetail }>('/trips', {
+        body: {
+          mode: travelMode,
+          from: startPlace.current,
+          to: { label: dest.name, lat: dest.lat, lng: dest.lng },
+          ...rec,
+          trafficDelay: sel?.trafficDelay ?? 0,
+          reports: navReports.current,
+        },
+      });
+      setSummary(r.trip);
+    } catch {
+      // Offline: the trip is not saved; navigation itself was unaffected.
+    }
+  };
 
   const closePreview = () => {
     setMode('browse');
@@ -139,10 +192,27 @@ export function MapScreen() {
   const isSaved = !!destination && session.places.some((p) => Math.abs(p.lat - destination.lat) < 1e-5 && Math.abs(p.lng - destination.lng) < 1e-5);
 
   // ---- Screens -------------------------------------------------------------
-  if (showSettings) {
+  if (page === 'trips') {
+    return <TripsList onBack={() => setPage('settings')} onOpen={(id) => { setTripId(id); setPage('trip'); }} />;
+  }
+  if (page === 'trip' && tripId) {
+    return (
+      <TripDetailScreen
+        id={tripId}
+        onBack={() => setPage('trips')}
+        onDeleted={() => setPage('trips')}
+        onGoAgain={(tr) => {
+          setPage('map');
+          preview({ name: placeLabel(tr.to), address: '', lat: tr.to.lat, lng: tr.to.lng }, tr.mode);
+        }}
+      />
+    );
+  }
+  if (page === 'settings') {
     return (
       <Settings
         onClose={() => setShowSettings(false)}
+        onOpenTrips={() => setPage('trips')}
         onSetPlace={(kind) => {
           setShowSettings(false);
           setBackToSettings(true);
@@ -169,6 +239,7 @@ export function MapScreen() {
         onLongPress={mode === 'browse' ? (p) => preview({ name: t('droppedPin'), address: `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, ...p }) : undefined}
         onAreaChange={loadArea}
         bottomInset={bottomInset}
+        travelMode={travelMode}
       />
 
       {mode === 'browse' && (
@@ -229,8 +300,10 @@ export function MapScreen() {
               .then(() => showToast(t('saved')))
               .catch((e) => showToast(t(errorKey(e))));
           }}
-          onGo={() => selected && setMode('nav')}
+          onGo={() => selected && startNav()}
           bottomInset={insets.bottom}
+          travelMode={travelMode}
+          onModeChange={(m) => destination && preview(destination, m)}
         />
       )}
 
@@ -241,7 +314,9 @@ export function MapScreen() {
           lang={effectiveLang}
           voiceOn={voiceOn && !muted}
           voiceId={voiceId}
-          fetchRoutes={fetchRoutes}
+          fetchRoutes={(from, to) => fetchRoutes(from, to, travelMode)}
+          roadMode={modeOf(travelMode).road}
+          registerFinish={(f) => { finishRef.current = f; }}
           sendProbes={(points) => session.call('/traffic/probes', { body: { points } })}
           onRouteChange={(r) => {
             setRoutes([r]);
@@ -250,17 +325,28 @@ export function MapScreen() {
           muted={muted}
           onToggleMute={() => setMuted((m) => !m)}
           onReport={() => setReportOpen(true)}
-          onEnd={() => {
-            closePreview();
-            recenter();
-          }}
+          onEnd={() => endNav(selected, destination)}
           onPosition={(p) => setMe(p)}
         />
       )}
 
       {search && <SearchPanel purpose={search} near={me} onPick={onPick} onClose={() => { setSearch(null); if (backToSettings) { setBackToSettings(false); setShowSettings(true); } }} onAskSet={(k) => setSearch(k)} />}
 
-      <ReportSheet visible={reportOpen} onClose={() => setReportOpen(false)} position={me} onReported={(inc, msg) => { upsert(inc); showToast(msg); }} />
+      <ReportSheet visible={reportOpen} onClose={() => setReportOpen(false)} position={me} onReported={(inc, msg) => { upsert(inc); showToast(msg); if (mode === 'nav') navReports.current += 1; }} />
+
+      <Sheet visible={!!summary} onClose={() => setSummary(null)}>
+        {summary ? (
+          <View style={{ gap: space(3) }}>
+            <Txt size={22} weight="800">{t('tripDone')}</Txt>
+            <Txt muted>{modeOf(summary.mode).icon} {placeLabel(summary.from)} {row === 'row' ? '→' : '←'} {placeLabel(summary.to)}</Txt>
+            <TripStats trip={summary} />
+            <View style={{ flexDirection: row, gap: space(3) }}>
+              <Btn title={t('done')} variant="secondary" onPress={() => setSummary(null)} style={{ flex: 1 }} />
+              <Btn title={t('tripDetails')} onPress={() => { setTripId(summary.id); setSummary(null); setPage('trip'); }} style={{ flex: 1 }} />
+            </View>
+          </View>
+        ) : null}
+      </Sheet>
       <IncidentSheet incident={openIncident} me={me} onClose={() => setOpenIncident(null)} onChanged={(inc) => { upsert(inc); setOpenIncident(inc); }} onRemoved={remove} />
 
       {toast && (
@@ -281,6 +367,8 @@ function ActiveNav(props: {
   voiceId: string | null;
   fetchRoutes: (from: LatLng, to: LatLng) => Promise<Route[]>;
   sendProbes: (points: object[]) => Promise<unknown>;
+  roadMode: boolean;
+  registerFinish: (f: () => RecordedTrip) => void;
   onRouteChange: (r: Route) => void;
   muted: boolean;
   onToggleMute: () => void;
@@ -294,6 +382,7 @@ function ActiveNav(props: {
     voiceOn: props.voiceOn,
     voiceId: props.voiceId,
     sendProbes: props.sendProbes,
+    roadMode: props.roadMode,
     reroute: async (from) => {
       const rs = await props.fetchRoutes({ lng: from[0], lat: from[1] }, props.destination);
       return rs[0] ?? null;
@@ -301,6 +390,7 @@ function ActiveNav(props: {
   });
 
   const { onRouteChange, onPosition } = props;
+  props.registerFinish(nav.finish);
   useEffect(() => {
     if (nav.route !== props.route) onRouteChange(nav.route);
     // eslint-disable-next-line react-hooks/exhaustive-deps

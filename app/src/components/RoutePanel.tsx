@@ -1,7 +1,9 @@
 // Route preview: alternatives with traffic delay, save the place, Go.
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import type { Route } from '../api';
+import type { Mode, Route } from '../api';
+import { MODES } from '../catalog';
+import type { StringKey } from '../i18n/strings';
 import { useSettings } from '../state/settings';
 import { fmtClock, fmtDistance, fmtDuration } from '../format';
 import { Btn, Card, Txt } from './ui';
@@ -20,9 +22,11 @@ type Props = {
   onSave: () => void;
   saved: boolean;
   bottomInset: number;
+  travelMode: Mode;
+  onModeChange: (m: Mode) => void;
 };
 
-export function RoutePanel({ destination, routes, loading, error, selectedId, onSelect, onGo, onClose, onSave, saved, bottomInset }: Props) {
+export function RoutePanel({ destination, routes, loading, error, selectedId, onSelect, onGo, onClose, onSave, saved, bottomInset, travelMode, onModeChange }: Props) {
   const { c, t, row, effectiveLang } = useSettings();
   const fastest = routes.filter((r) => !r.blocked).reduce<Route | null>((a, r) => (!a || r.duration < a.duration ? r : a), null);
 
@@ -40,6 +44,24 @@ export function RoutePanel({ destination, routes, loading, error, selectedId, on
           <Txt size={22} muted>✕</Txt>
         </Pressable>
       </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: space(3), flexGrow: 0 }} contentContainerStyle={{ flexDirection: row, gap: space(2) }} accessibilityRole="radiogroup" accessibilityLabel={t('vehicle')}>
+        {MODES.map((m) => {
+          const on = m.key === travelMode;
+          return (
+            <Pressable
+              key={m.key}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              onPress={() => onModeChange(m.key)}
+              style={[s.mode, { backgroundColor: on ? c.primary : c.cardAlt }]}
+            >
+              <Txt size={22} center>{m.icon}</Txt>
+              <Txt size={12} weight="700" center style={{ color: on ? c.primaryText : c.text }}>{t(('mode_' + m.key) as StringKey)}</Txt>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {loading ? (
         <View style={s.center}>
@@ -92,4 +114,5 @@ const s = StyleSheet.create({
   center: { alignItems: 'center', paddingVertical: space(6) },
   route: { borderWidth: 2, borderRadius: radius.md, padding: space(3), marginBottom: space(2) },
   badge: { borderRadius: radius.pill, paddingHorizontal: space(2), paddingVertical: 2 },
+  mode: { minWidth: 68, minHeight: 60, borderRadius: radius.md, paddingHorizontal: space(2), paddingVertical: space(1.5), alignItems: 'center', justifyContent: 'center' },
 });

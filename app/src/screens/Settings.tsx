@@ -9,9 +9,11 @@ import { say, speechLang, voices, voicesFor } from '../nav/voice';
 import { instruction, withDistance } from '../nav/instructions';
 import { Avatar, Btn, Card, Chip, Txt } from '../components/ui';
 import { Onboarding } from './Onboarding';
+import { MODES } from '../catalog';
+import type { StringKey } from '../i18n/strings';
 import { space } from '../theme';
 
-export function Settings({ onClose, onSetPlace }: { onClose: () => void; onSetPlace: (kind: 'home' | 'work') => void }) {
+export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => void; onSetPlace: (kind: 'home' | 'work') => void; onOpenTrips: () => void }) {
   const st = useSettings();
   const { c, t, row, rtl, effectiveLang } = st;
   const session = useSession();
@@ -82,6 +84,22 @@ export function Settings({ onClose, onSetPlace }: { onClose: () => void; onSetPl
             <Btn title={t('addPhone')} icon="📱" onPress={() => setSub('phone')} style={{ marginTop: space(3) }} />
           </Card>
         ) : null}
+
+        <Pressable onPress={onOpenTrips} accessibilityRole="button" style={({ pressed }) => [{ marginTop: space(3), opacity: pressed ? 0.7 : 1 }]}>
+          <Card style={{ flexDirection: row, alignItems: 'center' }}>
+            <Txt size={24}>🕘</Txt>
+            <Txt weight="700" style={{ flex: 1, marginHorizontal: space(3) }}>{t('trips')}</Txt>
+            <Txt muted>{rtl ? '‹' : '›'}</Txt>
+          </Card>
+        </Pressable>
+
+        <Section title={t('myVehicle')}>
+          <View style={{ flexDirection: row, flexWrap: 'wrap' }}>
+            {MODES.map((m) => (
+              <Chip key={m.key} icon={m.icon} label={t(('mode_' + m.key) as StringKey)} active={st.defaultMode === m.key} onPress={() => st.update({ defaultMode: m.key })} />
+            ))}
+          </View>
+        </Section>
 
         <Section title={t('language')}>
           <View style={{ flexDirection: row, flexWrap: 'wrap' }}>

@@ -20,6 +20,9 @@ export function loadConfig(overrides = {}) {
     // Routing engine. The public OSRM demo is for development only:
     // self-host OSRM (or Valhalla) with the Iraq extract before launch.
     osrmUrl: env.OSRM_URL || 'https://router.project-osrm.org',
+    // Bike and walking graphs (public FOSSGIS demo servers for development).
+    osrmBikeUrl: env.OSRM_BIKE_URL || 'https://routing.openstreetmap.de/routed-bike',
+    osrmFootUrl: env.OSRM_FOOT_URL || 'https://routing.openstreetmap.de/routed-foot',
     // Place search. Public Photon is for development only: self-host before launch.
     photonUrl: env.PHOTON_URL || 'https://photon.komoot.io',
     // SMS for phone sign-up: "console" prints codes to the log (development).

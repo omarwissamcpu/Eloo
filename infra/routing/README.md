@@ -2,7 +2,7 @@
 
 The public OSRM and Photon demo servers are only for development. Before launch, eloo needs its own:
 
-- **OSRM**: car routing on the Iraq OpenStreetMap extract (with up to 3 alternative routes).
+- **OSRM**: routing on the Iraq OpenStreetMap extract, three graphs: car (also used for motorcycle and taxi), bike and foot, each with up to 3 alternative routes.
 - **Photon**: place search as you type, with Arabic and Kurdish names from OpenStreetMap.
 - **Caddy**: HTTPS in front of both.
 
@@ -15,10 +15,11 @@ The public OSRM and Photon demo servers are only for development. Before launch,
    ROUTING_HOST=routing.eloo.app SEARCH_HOST=search.eloo.app ./setup.sh
    ```
 4. In the backend's environment (Render dashboard), set
-   `OSRM_URL=https://routing.eloo.app` and `PHOTON_URL=https://search.eloo.app`.
+   `OSRM_URL=https://routing.eloo.app/car`, `OSRM_BIKE_URL=https://routing.eloo.app/bike`,
+   `OSRM_FOOT_URL=https://routing.eloo.app/foot` and `PHOTON_URL=https://search.eloo.app`.
 
 ## Checks
-- `curl "https://routing.eloo.app/route/v1/driving/44.3661,33.3152;44.4211,33.3128?alternatives=3"` returns `"code":"Ok"`.
+- `curl "https://routing.eloo.app/car/route/v1/driving/44.3661,33.3152;44.4211,33.3128?alternatives=3"` returns `"code":"Ok"`.
 - `curl "https://search.eloo.app/api/?q=المتنبي&limit=3"` returns Baghdad results.
 
 ## Updating the map

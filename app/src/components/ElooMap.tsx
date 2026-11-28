@@ -10,7 +10,7 @@ import {
   NativeUserLocation,
   type CameraRef,
 } from '@maplibre/maplibre-react-native';
-import type { Incident, LatLng, Route } from '../api';
+import type { Incident, LatLng, Mode, Route } from '../api';
 import { DEFAULT_CENTER, MAP_STYLES } from '../config';
 import { typeOf } from '../catalog';
 import { useSettings } from '../state/settings';
@@ -26,13 +26,17 @@ type Props = {
   onLongPress?: (p: LatLng) => void;
   onAreaChange?: (bounds: [number, number, number, number]) => void;
   bottomInset: number;
+  travelMode?: Mode;
 };
 
 export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
-  { navigating, routes, selectedRouteId, onSelectRoute, incidents, onIncidentPress, destination, onLongPress, onAreaChange, bottomInset },
+  { navigating, routes, selectedRouteId, onSelectRoute, incidents, onIncidentPress, destination, onLongPress, onAreaChange, bottomInset, travelMode = 'car' },
   cameraRef,
 ) {
   const { scheme, c, map3d } = useSettings();
+
+  // Walking routes are dotted and bike routes dashed; road vehicles get a solid line.
+  const dash = travelMode === 'walk' ? { 'line-dasharray': [0.1, 2] } : travelMode === 'bike' ? { 'line-dasharray': [2, 1.5] } : {};
 
   const routeData = useMemo<GeoJSON.FeatureCollection>(
     () => ({
@@ -90,7 +94,7 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
           <Layer
             id="route-casing"
             type="line"
-            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            layout={{ 'line-cap': 'round', 'line-join': 'round', visibility: travelMode === 'walk' || travelMode === 'bike' ? 'none' : 'visible' }}
             paint={{
               'line-color': ['case', ['get', 'selected'], c.routeCasing, c.routeAlt],
               'line-width': ['case', ['get', 'selected'], 11, 8],
@@ -103,6 +107,7 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
             paint={{
               'line-color': ['case', ['get', 'selected'], c.routeMain, scheme === 'dark' ? '#3A4652' : '#C9D3DD'],
               'line-width': ['case', ['get', 'selected'], 7, 5],
+              ...dash,
             }}
           />
         </GeoJSONSource>

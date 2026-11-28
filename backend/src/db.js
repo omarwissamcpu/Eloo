@@ -70,6 +70,28 @@ const SCHEMA = `
     PRIMARY KEY (incident_id, user_id)
   );
 
+  CREATE TABLE IF NOT EXISTS trips (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    from_label TEXT, from_lat REAL NOT NULL, from_lng REAL NOT NULL,
+    to_label TEXT, to_lat REAL NOT NULL, to_lng REAL NOT NULL,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER NOT NULL,
+    distance_m INTEGER NOT NULL,
+    duration_s INTEGER NOT NULL,
+    avg_kmh INTEGER NOT NULL,
+    max_kmh INTEGER NOT NULL,
+    traffic_delay_s INTEGER NOT NULL DEFAULT 0,
+    reports INTEGER NOT NULL DEFAULT 0,
+    points INTEGER NOT NULL DEFAULT 0,
+    arrived INTEGER NOT NULL DEFAULT 0,
+    path TEXT NOT NULL,
+    stops TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS trips_user ON trips(user_id, started_at);
+
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

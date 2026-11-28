@@ -8,6 +8,7 @@ import { openDb } from './db.js';
 import { authRoutes, authMiddleware, publicUser, verifyToken } from './auth.js';
 import { incidentService, incidentRoutes } from './incidents.js';
 import { trafficService, trafficRoutes } from './traffic.js';
+import { tripRoutes } from './trips.js';
 import { routingRoutes, osrmProvider, photonProvider } from './routing.js';
 import { HttpError, newId, now, str, lat, lng, h } from './util.js';
 
@@ -53,6 +54,7 @@ export async function createApp(cfg, overrides = {}) {
   api.delete('/me', auth, h(async (req, res) => {
     // Account deletion is required by the App Store and Google Play.
     await db.run('DELETE FROM places WHERE user_id = ?', req.user.id);
+    await db.run('DELETE FROM trips WHERE user_id = ?', req.user.id);
     await db.run('UPDATE users SET phone = NULL, name = NULL, avatar = NULL, is_guest = 1 WHERE id = ?', req.user.id);
     res.json({ deleted: true });
   }));
@@ -84,9 +86,10 @@ export async function createApp(cfg, overrides = {}) {
   }));
 
   incidentRoutes(api, db, io, auth, incidents);
+  tripRoutes(api, db, auth);
   trafficRoutes(api, auth, traffic);
   routingRoutes(api, auth, {
-    routeProvider: overrides.routeProvider || osrmProvider(cfg.osrmUrl),
+    routeProvider: overrides.routeProvider || osrmProvider({ car: cfg.osrmUrl, bike: cfg.osrmBikeUrl, foot: cfg.osrmFootUrl }),
     searchProvider: overrides.searchProvider || photonProvider(cfg.photonUrl),
     traffic,
     incidents,

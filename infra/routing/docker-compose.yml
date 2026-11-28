@@ -1,14 +1,33 @@
 # eloo's own routing (OSRM) and place search (Photon) for Iraq, on one VPS.
 # Run ./setup.sh once; after that `docker compose up -d` keeps both running.
 #
-# Sizing: 4 vCPU / 8 GB RAM / 80 GB disk is comfortable for Iraq (Hetzner, DigitalOcean, etc.).
+# Sizing: 4 vCPU / 8 GB RAM / 80 GB disk is comfortable for Iraq with all three graphs.
 
 services:
-  osrm:
+  # One routing graph per V1 travel mode family: car (car, motorcycle, taxi), bike, foot.
+  osrm-car:
     image: ghcr.io/project-osrm/osrm-backend:latest
     command: osrm-routed --algorithm mld --max-alternatives 3 /data/iraq-latest.osrm
     volumes:
-      - ./data:/data
+      - ./data/car:/data
+    restart: unless-stopped
+    expose:
+      - "5000"
+
+  osrm-bike:
+    image: ghcr.io/project-osrm/osrm-backend:latest
+    command: osrm-routed --algorithm mld --max-alternatives 3 /data/iraq-latest.osrm
+    volumes:
+      - ./data/bike:/data
+    restart: unless-stopped
+    expose:
+      - "5000"
+
+  osrm-foot:
+    image: ghcr.io/project-osrm/osrm-backend:latest
+    command: osrm-routed --algorithm mld --max-alternatives 3 /data/iraq-latest.osrm
+    volumes:
+      - ./data/foot:/data
     restart: unless-stopped
     expose:
       - "5000"
@@ -26,7 +45,7 @@ services:
       - "2322"
 
   # HTTPS in front of both, with automatic certificates.
-  # routing.<your-domain> → OSRM, search.<your-domain> → Photon
+  # routing.<your-domain>/car|bike|foot → OSRM graphs, search.<your-domain> → Photon
   caddy:
     image: caddy:2
     ports:
@@ -39,7 +58,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
     restart: unless-stopped
-    depends_on: [osrm, photon]
+    depends_on: [osrm-car, osrm-bike, osrm-foot, photon]
 
 volumes:
   photon_data:
