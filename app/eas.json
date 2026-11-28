@@ -18,7 +18,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://eloo-xyapzxuv.back4.app/v1"
-      }
+      },
+      "credentialsSource": "local"
     },
     "production": {
       "autoIncrement": true,
