@@ -100,6 +100,10 @@ export async function createApp(cfg, overrides = {}) {
   // Public pages (privacy policy & terms) for the app stores: https://<server>/privacy
   const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
   app.get(['/privacy', '/terms'], (_req, res) => res.sendFile(path.join(publicDir, 'privacy.html')));
+  // Home page, so opening the server address in a browser (and the host's health check) gets a 200.
+  app.get('/', (_req, res) => res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>eloo server</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1720;color:#e6edf3;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}h1{font-size:44px;margin:0 0 8px}p{color:#9aa7b4}a{color:#4cc38a}</style></head>
+<body><div><h1>eloo</h1><p>✅ The eloo server is running.</p><p>This is the app's server, not the app itself. The app runs on your phone.</p><p><a href="/v1/health">Status</a> · <a href="/privacy">Privacy</a></p></div></body></html>`));
   app.use((_req, _res, next) => next(new HttpError(404, 'not_found')));
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
