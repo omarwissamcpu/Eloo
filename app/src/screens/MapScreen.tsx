@@ -1,11 +1,11 @@
 // The main screen. Modes: browse the map → preview routes → navigate.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import type { CameraRef } from '@maplibre/maplibre-react-native';
 import type { Incident, LatLng, Mode, Route, TripDetail } from '../api';
-import { modeOf } from '../catalog';
+import { modeOf, typeOf } from '../catalog';
 import { distance as geoDistance } from '../nav/geo';
 import type { RecordedTrip } from '../nav/useNavigation';
 import { TripsList, TripDetailScreen, TripStats, placeLabel } from './Trips';
@@ -14,7 +14,9 @@ import { useSettings } from '../state/settings';
 import { useSession } from '../state/session';
 import { useIncidents } from '../hooks/useIncidents';
 import { useNavigation } from '../nav/useNavigation';
-import { bounds, type LngLat } from '../nav/geo';
+import { bounds, cumulative, project, type LngLat } from '../nav/geo';
+import { say } from '../nav/voice';
+import type { Lang, StringKey } from '../i18n/strings';
 import { errorKey } from '../errors';
 import { ElooMap } from '../components/ElooMap';
 import { SearchPanel, type Destination, type SearchPurpose } from '../components/SearchPanel';
@@ -26,6 +28,7 @@ import { Avatar, Btn, Card, RoundButton, Sheet, Txt, shadowStyle } from '../comp
 import { Settings } from './Settings';
 import { brand, radius, space } from '../theme';
 import { Icon, Mark } from '../brand/Brand';
+import { directRoute, isServerDown, placeName } from '../direct';
 
 type Me = LatLng & { heading: number };
 
@@ -34,7 +37,7 @@ export function MapScreen() {
   const session = useSession();
   const insets = useSafeAreaInsets();
   const camera = useRef<CameraRef>(null);
-  const { incidents, loadArea, upsert, remove } = useIncidents();
+  const { incidents, loadArea, upsert, remove, online } = useIncidents();
 
   const [permission, setPermission] = useState<'unknown' | 'granted' | 'denied'>('unknown');
   const [me, setMe] = useState<Me | null>(null);
@@ -59,6 +62,14 @@ export function MapScreen() {
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const centeredOnce = useRef(false);
+  const view = useRef<{ zoom: number; bearing: number; center: [number, number] } | null>(null);
+  const [bearing, setBearing] = useState(0);
+  const zoomBy = (d: number) => {
+    const v = view.current;
+    if (!v) return;
+    camera.current?.easeTo({ center: v.center, zoom: Math.max(3, Math.min(19, v.zoom + d)), duration: 250 });
+  };
+  const northUp = () => view.current && camera.current?.easeTo({ center: view.current.center, zoom: view.current.zoom, bearing: 0, duration: 300 });
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -91,7 +102,15 @@ export function MapScreen() {
 
   // ---- Routing -------------------------------------------------------------
   const fetchRoutes = useCallback(
-    async (from: LatLng, to: LatLng, m: Mode) => (await session.call<{ routes: Route[] }>('/route', { body: { from, to, mode: m } })).routes,
+    async (from: LatLng, to: LatLng, m: Mode) => {
+      try {
+        return (await session.call<{ routes: Route[] }>('/route', { body: { from, to, mode: m } })).routes;
+      } catch (e) {
+        // eloo server unreachable: route straight from OpenStreetMap (no live traffic/reports).
+        if (isServerDown(e)) return directRoute(from, to, m);
+        throw e;
+      }
+    },
     [session],
   );
 
@@ -237,8 +256,21 @@ export function MapScreen() {
         incidents={incidents}
         onIncidentPress={setOpenIncident}
         destination={destination}
-        onLongPress={mode === 'browse' ? (p) => preview({ name: t('droppedPin'), address: `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, ...p }) : undefined}
+        onLongPress={
+          mode === 'browse'
+            ? (p) => {
+                const d = { name: t('droppedPin'), address: `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, ...p };
+                preview(d);
+                // Name the pin after the nearest street or place.
+                placeName(p).then((n) => n && setDestination((cur) => (cur && cur.lat === p.lat && cur.lng === p.lng ? { ...cur, name: n.name, address: n.address || cur.address } : cur)));
+              }
+            : undefined
+        }
         onAreaChange={loadArea}
+        onViewChange={(v) => {
+          view.current = v;
+          setBearing(v.bearing);
+        }}
         bottomInset={bottomInset}
         travelMode={travelMode}
       />
@@ -256,6 +288,15 @@ export function MapScreen() {
             </Pressable>
           </View>
 
+          {!online && (
+            <View pointerEvents="none" style={{ position: 'absolute', left: space(4), right: space(4), top: insets.top + 76, alignItems: 'center' }}>
+              <View style={[s.offline, { backgroundColor: brand.sun, flexDirection: row }]}>
+                <Icon name="offline" size={16} color={brand.ink} />
+                <Txt size={13} weight="600" color={brand.ink} style={{ marginHorizontal: space(1.5) }}>{t('reportsOffline')}</Txt>
+              </View>
+            </View>
+          )}
+
           {permission === 'denied' && (
             <Card style={[s.permission, { top: insets.top + 80 }]}>
               <Txt weight="600">{t('locationNeeded')}</Txt>
@@ -263,6 +304,24 @@ export function MapScreen() {
               <Btn small title={t('openSettings')} onPress={() => Linking.openSettings()} />
             </Card>
           )}
+
+          {/* Zoom + compass (compass only when the map is rotated). */}
+          <View style={[s.zoomBox, { top: insets.top + 124, [row === 'row' ? 'right' : 'left']: space(4), backgroundColor: c.card }]}>
+            <Pressable onPress={() => zoomBy(1)} style={s.zoomBtn} accessibilityRole="button" accessibilityLabel={t('zoomIn')}>
+              <Icon name="plus" size={22} color={c.text} />
+            </Pressable>
+            <View style={{ height: 1, backgroundColor: c.border }} />
+            <Pressable onPress={() => zoomBy(-1)} style={s.zoomBtn} accessibilityRole="button" accessibilityLabel={t('zoomOut')}>
+              <Icon name="minus" size={22} color={c.text} />
+            </Pressable>
+          </View>
+          {Math.abs(bearing) > 2 && Math.abs(bearing) < 358 ? (
+            <Pressable onPress={northUp} accessibilityRole="button" accessibilityLabel={t('northUp')} style={[s.compass, { top: insets.top + 124 + 112, [row === 'row' ? 'right' : 'left']: space(4) + 2, backgroundColor: c.card }]}>
+              <View style={{ transform: [{ rotate: `${-bearing}deg` }] }}>
+                <Icon name="compass" size={24} color={c.text} />
+              </View>
+            </Pressable>
+          ) : null}
 
           <View style={[s.sideStack, { bottom: insets.bottom + space(8), [row === 'row' ? 'right' : 'left']: space(4) }]}>
             <RoundButton icon="recenter" label={t('myLocation')} onPress={recenter} style={{ marginBottom: space(3) }} />
@@ -329,6 +388,7 @@ export function MapScreen() {
           onReport={() => setReportOpen(true)}
           onEnd={() => endNav(selected, destination)}
           onPosition={(p) => setMe(p)}
+          incidents={incidents}
         />
       )}
 
@@ -380,6 +440,7 @@ function ActiveNav(props: {
   onReport: () => void;
   onEnd: () => void;
   onPosition: (p: Me) => void;
+  incidents: Incident[];
 }) {
   const nav = useNavigation({
     initialRoute: props.route,
@@ -405,10 +466,38 @@ function ActiveNav(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nav.position]);
 
-  return <NavPanel nav={nav} muted={props.muted} onToggleMute={props.onToggleMute} onEnd={props.onEnd} onReport={props.onReport} />;
+  // The nearest live report on the route ahead (within 40 m of the line, up to 5 km away).
+  const { t } = useSettings();
+  const ahead = useMemo(() => {
+    const coords = nav.route.geometry.coordinates as LngLat[];
+    if (!nav.position || coords.length < 2 || !props.incidents.length) return null;
+    const cum = cumulative(coords);
+    const me = project(nav.position.coord, coords, cum, 0, coords.length);
+    let best: { incident: Incident; distance: number } | null = null;
+    for (const inc of props.incidents) {
+      const p = project([inc.lng, inc.lat], coords, cum, 0, coords.length);
+      const d = p.along - me.along;
+      if (p.dist < 40 && d > 20 && d < 5000 && (!best || d < best.distance)) best = { incident: inc, distance: d };
+    }
+    return best;
+  }, [nav.route, nav.position, props.incidents]);
+
+  // Say it once per report, about a kilometre before.
+  const announced = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ahead || ahead.distance > 1000 || announced.current.has(ahead.incident.id) || !props.voiceOn) return;
+    announced.current.add(ahead.incident.id);
+    say(t('reportAhead', { type: t(('inc_' + typeOf(ahead.incident.type).key) as StringKey) }), props.lang as Lang, props.voiceId);
+  }, [ahead, props.voiceOn, props.lang, props.voiceId, t]);
+
+  return <NavPanel nav={nav} ahead={ahead} muted={props.muted} onToggleMute={props.onToggleMute} onEnd={props.onEnd} onReport={props.onReport} />;
 }
 
 const s = StyleSheet.create({
+  offline: { borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: space(1.5), alignItems: 'center' },
+  zoomBox: { position: 'absolute', width: 48, borderRadius: radius.md, overflow: 'hidden', ...shadowStyle },
+  zoomBtn: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  compass: { position: 'absolute', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...shadowStyle },
   topBar: { position: 'absolute', left: space(4), right: space(4), alignItems: 'center', gap: space(3) },
   searchPill: { flex: 1, minHeight: 56, borderRadius: radius.pill, alignItems: 'center', paddingHorizontal: space(5), ...shadowStyle },
   avatarBtn: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', ...shadowStyle },

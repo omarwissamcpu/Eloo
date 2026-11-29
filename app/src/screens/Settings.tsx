@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type * as Speech from 'expo-speech';
 import { useSettings, type ThemeMode } from '../state/settings';
 import { useSession } from '../state/session';
 import { LANGS, LANG_NAMES, type Lang } from '../i18n/strings';
-import { say, speechLang, voices, voicesFor } from '../nav/voice';
+import { DEFAULT_VOICE, ELOO_VOICES, say, speechLang, voices } from '../nav/voice';
 import { instruction, withDistance } from '../nav/instructions';
 import { Avatar, BackButton, Btn, Card, Chip, Txt } from '../components/ui';
 import { Icon, Lockup, type IconName } from '../brand/Brand';
@@ -20,14 +19,13 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
   const session = useSession();
   const insets = useSafeAreaInsets();
   const [sub, setSub] = useState<null | 'phone' | 'profile'>(null);
-  const [list, setList] = useState<Speech.Voice[]>([]);
   const [spokenLang, setSpokenLang] = useState<Lang>(effectiveLang);
 
   useEffect(() => {
     (async () => {
       const sl = await speechLang(effectiveLang);
       setSpokenLang(sl);
-      setList(voicesFor(await voices(), sl).slice(0, 12));
+      await voices(); // warm the phone's voice list
     })();
   }, [effectiveLang]);
 
@@ -38,11 +36,11 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
   const work = session.places.find((p) => p.kind === 'work');
   const favorites = session.places.filter((p) => p.kind === 'favorite');
 
-  const testVoice = () =>
+  const testVoice = (id: string | null = st.voiceId) =>
     say(
       withDistance(instruction({ type: 'turn', modifier: 'right', exit: null, location: [0, 0], name: null, ref: null, distance: 0, duration: 0 }, spokenLang), 200, spokenLang),
       spokenLang,
-      st.voiceId,
+      id,
     );
 
   const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -137,12 +135,13 @@ export function Settings({ onClose, onSetPlace, onOpenTrips }: { onClose: () => 
             <>
               <Txt weight="600" style={{ marginTop: space(3), marginBottom: space(2) }}>{t('voicePick')}</Txt>
               <View style={{ flexDirection: row, flexWrap: 'wrap' }}>
-                <Chip label={t('voiceDefault')} active={!st.voiceId} onPress={() => st.update({ voiceId: null })} />
-                {list.map((v) => (
-                  <Chip key={v.identifier} label={v.name} active={st.voiceId === v.identifier} onPress={() => st.update({ voiceId: v.identifier })} />
-                ))}
+                {ELOO_VOICES.map((v) => {
+                  const id = `eloo:${v.key}`;
+                  const on = st.voiceId === id || (!st.voiceId && v.key === DEFAULT_VOICE) || (!!st.voiceId && !st.voiceId.startsWith('eloo:') && v.key === DEFAULT_VOICE);
+                  return <Chip key={v.key} label={`${t(('voice_' + v.key) as StringKey)} · ${t(v.gender === 'female' ? 'voiceFemale' : 'voiceMale')}`} active={on} onPress={() => { st.update({ voiceId: id }); testVoice(id); }} />;
+                })}
               </View>
-              <Btn small variant="secondary" icon="voice" title={t('voiceTest')} onPress={testVoice} style={{ marginTop: space(2), alignSelf: rtl ? 'flex-end' : 'flex-start' }} />
+              <Btn small variant="secondary" icon="voice" title={t('voiceTest')} onPress={() => testVoice()} style={{ marginTop: space(2), alignSelf: rtl ? 'flex-end' : 'flex-start' }} />
             </>
           ) : null}
         </Section>

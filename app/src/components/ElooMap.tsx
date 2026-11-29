@@ -1,6 +1,7 @@
 // The map: OpenStreetMap tiles, user location, route lines, incident pins.
 import React, { forwardRef, useMemo } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { useBrandMapStyle } from '../map/brandStyle';
 import {
   Camera,
   GeoJSONSource,
@@ -11,7 +12,7 @@ import {
   type CameraRef,
 } from '@maplibre/maplibre-react-native';
 import type { Incident, LatLng, Mode, Route } from '../api';
-import { DEFAULT_CENTER, MAP_STYLES } from '../config';
+import { DEFAULT_CENTER } from '../config';
 import { typeOf } from '../catalog';
 import { useSettings } from '../state/settings';
 import { Pin } from '../brand/Brand';
@@ -27,15 +28,18 @@ type Props = {
   destination: LatLng | null;
   onLongPress?: (p: LatLng) => void;
   onAreaChange?: (bounds: [number, number, number, number]) => void;
+  /** Latest camera view (zoom, bearing, centre) for the zoom buttons and compass. */
+  onViewChange?: (v: { zoom: number; bearing: number; center: [number, number] }) => void;
   bottomInset: number;
   travelMode?: Mode;
 };
 
 export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
-  { navigating, routes, selectedRouteId, onSelectRoute, incidents, onIncidentPress, destination, onLongPress, onAreaChange, bottomInset, travelMode = 'car' },
+  { navigating, routes, selectedRouteId, onSelectRoute, incidents, onIncidentPress, destination, onLongPress, onAreaChange, onViewChange, bottomInset, travelMode = 'car' },
   cameraRef,
 ) {
   const { scheme, c, map3d } = useSettings();
+  const mapStyle = useBrandMapStyle(scheme);
 
   // Route lines by mode (brand p. 27): car solid 10 px Mint with Ink casing, bike dashed 8 px, walk dotted 8 px.
   const footOrBike = travelMode === 'walk' || travelMode === 'bike';
@@ -57,17 +61,22 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
     [routes, selectedRouteId],
   );
 
+  // Hold the map until the brand style is ready (max 5 s), so the default colours never flash.
+  if (!mapStyle) return <View style={[StyleSheet.absoluteFill, { backgroundColor: scheme === 'dark' ? '#10222A' : '#EEF3F1' }]} />;
+
   return (
     <Map
       style={StyleSheet.absoluteFill}
-      mapStyle={scheme === 'dark' ? MAP_STYLES.dark : MAP_STYLES.light}
+      mapStyle={mapStyle as any}
       logo={false}
       attribution
       attributionPosition={{ bottom: bottomInset + 8, left: 8 }}
-      compass={!navigating}
-      compassPosition={{ top: 120, right: 16 }}
+      compass={false}
       onLongPress={(e) => onLongPress?.({ lng: e.nativeEvent.lngLat[0], lat: e.nativeEvent.lngLat[1] })}
-      onRegionDidChange={(e) => onAreaChange?.(e.nativeEvent.bounds)}
+      onRegionDidChange={(e) => {
+        onAreaChange?.(e.nativeEvent.bounds);
+        onViewChange?.({ zoom: e.nativeEvent.zoom, bearing: e.nativeEvent.bearing, center: e.nativeEvent.center as [number, number] });
+      }}
     >
       {navigating ? (
         <Camera

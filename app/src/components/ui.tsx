@@ -2,6 +2,7 @@
 // Styled to the eloo Brand Guidelines: buttons 52 px / radius 16, sentence case,
 // Outfit + Inter (English), Readex Pro / IBM Plex Sans Arabic (Arabic, Kurdish).
 import React from 'react';
+import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path } from 'react-native-svg';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View, type TextProps, type ViewStyle, type StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../state/settings';
@@ -134,10 +135,41 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
 
 export function Avatar({ id, size = 44 }: { id: string | null | undefined; size?: number }) {
   const a = avatarById(id);
+  const skin = '#E8B48A';
+  const hairShape: Record<string, React.ReactNode> = {
+    short: <Path d="M30 38a20 20 0 0140 0c-6-6-34-6-40 0z" fill={a.hair} />,
+    beard: (
+      <G>
+        <Path d="M30 38a20 20 0 0140 0c-6-6-34-6-40 0z" fill={a.hair} />
+        <Path d="M33 46c2 14 32 14 34 0-4 6-30 6-34 0z" fill={a.hair} />
+      </G>
+    ),
+    curly: <G>{[30, 38, 46, 54, 62, 70].map((x) => <Circle key={x} cx={x} cy={x % 16 ? 30 : 26} r={7} fill={a.hair} />)}</G>,
+    long: <Path d="M28 42c0-24 44-24 44 0v26H64V40c-4-6-24-6-28 0v28h-8z" fill={a.hair} />,
+    bun: (
+      <G>
+        <Circle cx={50} cy={18} r={8} fill={a.hair} />
+        <Path d="M30 38a20 20 0 0140 0c-6-6-34-6-40 0z" fill={a.hair} />
+      </G>
+    ),
+    hijab: <Path d="M24 50c0-34 52-34 52 0v30H24z" fill={a.hair} />,
+  };
+  const hijab = a.style === 'hijab';
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: a.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: size * 0.55 }}>{a.emoji}</Text>
-    </View>
+    <Svg width={size} height={size} viewBox="0 0 100 100">
+      <Defs>
+        <ClipPath id={`av-${a.id}`}>
+          <Circle cx={50} cy={50} r={50} />
+        </ClipPath>
+      </Defs>
+      <G clipPath={`url(#av-${a.id})`}>
+      <Circle cx={50} cy={50} r={50} fill={a.bg} />
+      {hijab ? hairShape.hijab : null}
+      <Path d="M20 100c4-22 56-22 60 0z" fill={hijab ? a.hair : '#2C3A40'} />
+      {hijab ? <Ellipse cx={50} cy={46} rx={15} ry={18} fill={skin} /> : <Circle cx={50} cy={44} r={18} fill={skin} />}
+      {!hijab ? hairShape[a.style] : null}
+      </G>
+    </Svg>
   );
 }
 

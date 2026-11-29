@@ -9,7 +9,10 @@ import { useSettings } from '../state/settings';
 import { fmtClock, fmtDistance, fmtDuration } from '../format';
 import { Btn, Card, RoundButton, Txt } from './ui';
 import { Icon } from '../brand/Brand';
-import { radius, space } from '../theme';
+import { brand, radius, space } from '../theme';
+import { typeOf } from '../catalog';
+import type { Incident } from '../api';
+import type { StringKey } from '../i18n/strings';
 import { EMERGENCY_NUMBER } from '../config';
 
 type Props = {
@@ -18,9 +21,10 @@ type Props = {
   onToggleMute: () => void;
   onEnd: () => void;
   onReport: () => void;
+  ahead?: { incident: Incident; distance: number } | null;
 };
 
-export function NavPanel({ nav, muted, onToggleMute, onEnd, onReport }: Props) {
+export function NavPanel({ nav, muted, onToggleMute, onEnd, onReport, ahead }: Props) {
   const { c, t, row, effectiveLang } = useSettings();
   const insets = useSafeAreaInsets();
   const eta = new Date(Date.now() + nav.remainingDuration * 1000);
@@ -53,6 +57,14 @@ export function NavPanel({ nav, muted, onToggleMute, onEnd, onReport }: Props) {
           <View style={[s.then, { backgroundColor: c.turnCard, flexDirection: row, alignSelf: row === 'row' ? 'flex-start' : 'flex-end' }]}>
             <Txt size={15} weight="600" color={fg}>{t('then')} </Txt>
             <Icon name={maneuverIcon(nav.after)} size={18} color={fg} />
+          </View>
+        ) : null}
+        {ahead && !nav.rerouting && !nav.arrived ? (
+          <View style={[s.chip, { backgroundColor: typeOf(ahead.incident.type).color, flexDirection: row, alignSelf: row === 'row' ? 'flex-start' : 'flex-end' }]}>
+            <Icon name={typeOf(ahead.incident.type).icon} size={16} color={brand.ink} />
+            <Txt size={13} weight="600" color={brand.ink} style={{ marginHorizontal: space(1.5) }}>
+              {t('reportAhead', { type: t(('inc_' + typeOf(ahead.incident.type).key) as StringKey) })} · {fmtDistance(ahead.distance, t)}
+            </Txt>
           </View>
         ) : null}
         {nav.weakGps ? (

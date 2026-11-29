@@ -8,6 +8,10 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, opts: { method?: string; body?: unknown; token?: string | null; signal?: AbortSignal } = {}): Promise<T> {
   let res: Response;
+  // Give up after 12 s so a sleeping server falls back quickly instead of hanging.
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), 12000);
+  opts.signal?.addEventListener('abort', () => timeout.abort());
   try {
     res = await fetch(API_URL + path, {
       method: opts.method || (opts.body ? 'POST' : 'GET'),
@@ -16,11 +20,13 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
         ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
       },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
-      signal: opts.signal,
+      signal: timeout.signal,
     });
   } catch (e) {
-    if ((e as Error).name === 'AbortError') throw e;
+    if ((e as Error).name === 'AbortError' && opts.signal?.aborted) throw e;
     throw new ApiError(0, 'network');
+  } finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error || 'server_error');

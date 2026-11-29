@@ -10,6 +10,7 @@ import { distance } from '../nav/geo';
 import { Txt } from './ui';
 import { radius, space, typeface } from '../theme';
 import { Icon, type IconName } from '../brand/Brand';
+import { directSearch, isServerDown } from '../direct';
 
 export type Destination = { name: string; address: string; lat: number; lng: number };
 export type SearchPurpose = 'go' | 'home' | 'work';
@@ -44,8 +45,14 @@ export function SearchPanel({ purpose, near, onPick, onClose, onAskSet }: Props)
       setLoading(true);
       try {
         const nearQs = near ? `&lat=${near.lat}&lng=${near.lng}` : '';
-        const r = await call<{ results: SearchResult[] }>(`/search?q=${encodeURIComponent(query)}${nearQs}`, { signal: ctrl.signal });
-        setResults(r.results);
+        let list: SearchResult[];
+        try {
+          list = (await call<{ results: SearchResult[] }>(`/search?q=${encodeURIComponent(query)}${nearQs}`, { signal: ctrl.signal })).results;
+        } catch (e) {
+          if (!isServerDown(e)) throw e;
+          list = await directSearch(query, near ?? null, ctrl.signal);
+        }
+        if (!ctrl.signal.aborted) setResults(list);
       } catch {
         // keep previous results
       } finally {

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, GeoJSONSource, Layer, Map, Marker } from '@maplibre/maplibre-react-native';
 import type { Trip, TripDetail } from '../api';
 import { MAP_STYLES } from '../config';
+import { useBrandMapStyle } from '../map/brandStyle';
 import { modeOf } from '../catalog';
 import { useSettings } from '../state/settings';
 import { useSession } from '../state/session';
@@ -132,6 +133,7 @@ export function TripDetailScreen({ id, onBack, onDeleted, onGoAgain }: { id: str
       { text: t('deleteTrip'), style: 'destructive', onPress: () => call('/trips/' + id, { method: 'DELETE' }).then(onDeleted).catch(() => {}) },
     ]);
   }, [call, id, onDeleted, t]);
+  const miniStyle = useBrandMapStyle(scheme);
 
   if (!trip) {
     return (
@@ -163,7 +165,7 @@ export function TripDetailScreen({ id, onBack, onDeleted, onGoAgain }: { id: str
       <Header title={t('tripDetails')} onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: space(4), gap: space(3), paddingBottom: insets.bottom + space(10) }}>
         <View style={s.mini}>
-          <Map style={StyleSheet.absoluteFill} mapStyle={scheme === 'dark' ? MAP_STYLES.dark : MAP_STYLES.light} logo={false} attribution={false} dragPan={false} touchZoom={false} touchRotate={false} touchPitch={false} compass={false}>
+          <Map style={StyleSheet.absoluteFill} mapStyle={(miniStyle ?? (scheme === 'dark' ? MAP_STYLES.dark : MAP_STYLES.light)) as any} logo={false} attribution={false} dragPan={false} touchZoom={false} touchRotate={false} touchPitch={false} compass={false}>
             <Camera initialViewState={{ bounds: bounds(pts), padding: { top: 30, bottom: 30, left: 30, right: 30 } }} />
             {line && (
               <GeoJSONSource id="trip" data={line}>

@@ -92,7 +92,7 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
       const sl = await speechLang(lang);
       const all = await voices();
       const chosen = all.find((v) => v.identifier === voiceId);
-      const idOk = chosen && chosen.language?.toLowerCase().startsWith(sl === 'ckb' ? 'ckb' : sl);
+      const idOk = voiceId?.startsWith('eloo:') || (chosen && chosen.language?.toLowerCase().startsWith(sl === 'ckb' ? 'ckb' : sl));
       if (alive) voiceRef.current = { on: voiceOn, lang: sl, id: idOk ? voiceId : null };
     })();
     return () => { alive = false; };

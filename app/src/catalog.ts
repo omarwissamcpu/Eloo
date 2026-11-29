@@ -22,23 +22,26 @@ export const INCIDENT_TYPES: IncidentType[] = [
 
 export const typeOf = (key: string) => INCIDENT_TYPES.find((t) => t.key === key) || INCIDENT_TYPES[4];
 
-export const AVATARS = {
+// Drawn avatars (same art as the preview): background from the brand tints, hair colour, style.
+export type AvatarStyle = 'short' | 'beard' | 'curly' | 'long' | 'bun' | 'hijab';
+export type AvatarDef = { id: string; bg: string; hair: string; style: AvatarStyle };
+export const AVATARS: { male: AvatarDef[]; female: AvatarDef[] } = {
   male: [
-    { id: 'm1', emoji: '👨', bg: '#CDEBFF' },
-    { id: 'm2', emoji: '🧔', bg: '#D9F6EF' },
-    { id: 'm3', emoji: '👨‍🦱', bg: '#FFF2CE' },
-    { id: 'm4', emoji: '👴', bg: '#DAD3FF' },
+    { id: 'm1', bg: '#CDEBFF', hair: '#3B2F2A', style: 'short' },
+    { id: 'm2', bg: '#D9F6EF', hair: '#1F1A17', style: 'beard' },
+    { id: 'm3', bg: '#FFF2CE', hair: '#4A3426', style: 'curly' },
+    { id: 'm4', bg: '#DAD3FF', hair: '#9CA3AF', style: 'short' },
   ],
   female: [
-    { id: 'f1', emoji: '👩', bg: '#FFD1E6' },
-    { id: 'f2', emoji: '🧕', bg: '#CDEBFF' },
-    { id: 'f3', emoji: '👩‍🦱', bg: '#FFD6D0' },
-    { id: 'f4', emoji: '👵', bg: '#C9BEFF' },
+    { id: 'f1', bg: '#FFD1E6', hair: '#3B2F2A', style: 'long' },
+    { id: 'f2', bg: '#CDEBFF', hair: '#2A1B7A', style: 'hijab' },
+    { id: 'f3', bg: '#FFD6D0', hair: '#4A3426', style: 'bun' },
+    { id: 'f4', bg: '#C9BEFF', hair: '#4A36B0', style: 'hijab' },
   ],
 };
 
-export const avatarById = (id: string | null | undefined) =>
-  [...AVATARS.male, ...AVATARS.female].find((a) => a.id === id) || { id: 'none', emoji: '🙂', bg: '#D9F6EF' };
+export const avatarById = (id: string | null | undefined): AvatarDef =>
+  [...AVATARS.male, ...AVATARS.female].find((a) => a.id === id) || AVATARS.male[0];
 
 // V1 travel modes. Route lines by mode (brand p. 27): car solid 10 px, bike dashed 8 px, walk dotted 8 px.
 export const MODES: { key: import('./api').Mode; icon: IconName; road: boolean }[] = [
