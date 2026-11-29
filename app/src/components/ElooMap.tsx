@@ -215,7 +215,7 @@ function Glow({ size, color, opacity = 0.55 }: { size: number; color: string; op
 }
 
 /** Destination: a big, clear violet pin standing on a small glowing spot. */
-function DestinationPin() {
+export function DestinationPin() {
   // 96 × 160 box; the exact spot is the centre (48, 80), where the glow sits on the ground.
   return (
     <View style={{ width: 96, height: 160 }} pointerEvents="box-none">
@@ -236,7 +236,7 @@ function DestinationPin() {
  * drawn by the map itself so it moves smoothly. Driving: points the way you're moving (GPS course).
  * Otherwise: points where the phone faces (compass).
  */
-function ElooPuck({ navigating, compassHeading }: { navigating: boolean; compassHeading: number }) {
+export function ElooPuck({ navigating, compassHeading }: { navigating: boolean; compassHeading: number }) {
   const pos = useCurrentPosition({});
   const course = pos?.coords.heading;
   const moving = (pos?.coords.speed ?? 0) > 1.5;
