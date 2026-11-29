@@ -2,7 +2,7 @@
 // speaks instructions, re-routes when the driver leaves the route, and shares
 // anonymous speed samples so everyone gets live traffic.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import * as Location from 'expo-location';
+import { watchLocation, type Fix } from './location';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import type { Route, Step, TripStop } from '../api';
 import type { Lang } from '../i18n/strings';
@@ -115,16 +115,7 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
   // Keep the screen on and follow GPS while navigating.
   useEffect(() => {
     activateKeepAwakeAsync('eloo-nav').catch(() => {});
-    let sub: Location.LocationSubscription | null = null;
-    let cancelled = false;
-
-    Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 3 },
-      (loc) => onFix(loc),
-    ).then((s) => {
-      if (cancelled) s.remove();
-      else sub = s;
-    }).catch(() => {});
+    const stopGps = watchLocation('drive', (f) => onFix(f));
 
     const uploader = setInterval(() => {
       const batch = r.current.probes.splice(0, 120);
@@ -132,8 +123,7 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
     }, NAV.probeUploadMs);
 
     return () => {
-      cancelled = true;
-      sub?.remove();
+      stopGps();
       clearInterval(uploader);
       deactivateKeepAwake('eloo-nav').catch(() => {});
       stopSpeaking();
@@ -142,16 +132,16 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
   }, []);
 
   // Fresh closure for each route so onFix always sees the current one.
-  const onFixRef = useRef<(loc: Location.LocationObject) => void>(() => {});
-  const onFix = (loc: Location.LocationObject) => onFixRef.current(loc);
+  const onFixRef = useRef<(loc: Fix) => void>(() => {});
+  const onFix = (loc: Fix) => onFixRef.current(loc);
 
   onFixRef.current = (loc) => {
     if (r.current.arrived) return;
-    const coord: LngLat = [loc.coords.longitude, loc.coords.latitude];
-    const speed = Math.max(0, loc.coords.speed ?? 0);
-    const heading = loc.coords.heading ?? 0;
-    const accuracy = loc.coords.accuracy ?? 99;
-    setPosition({ coord, heading, speed, accuracy });
+    const coord: LngLat = [loc.lng, loc.lat];
+    const speed = Math.max(0, loc.speed ?? 0);
+    const heading = loc.heading ?? -1;
+    const accuracy = loc.accuracy ?? 99;
+    setPosition({ coord, heading: Math.max(0, heading), speed, accuracy });
 
     if (roadMode && speed > 0.5 && heading >= 0 && accuracy <= 40) {
       r.current.probes.push({ lat: coord[1], lng: coord[0], speed, heading, accuracy, ts: loc.timestamp });

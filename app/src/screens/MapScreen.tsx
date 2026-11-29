@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Location from 'expo-location';
+import { requestLocation, watchLocation } from '../nav/location';
 import type { CameraRef } from '@maplibre/maplibre-react-native';
 import type { Incident, LatLng, Mode, Route, TripDetail } from '../api';
 import { modeOf, typeOf } from '../catalog';
@@ -78,16 +78,17 @@ export function MapScreen() {
 
   // ---- Location ------------------------------------------------------------
   useEffect(() => {
-    let sub: Location.LocationSubscription | null = null;
+    let stop: (() => void) | null = null;
+    let cancelled = false;
     (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
+      if (!(await requestLocation())) {
         setPermission('denied');
         return;
       }
       setPermission('granted');
-      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 4000, distanceInterval: 10 }, (loc) => {
-        const next = { lat: loc.coords.latitude, lng: loc.coords.longitude, heading: loc.coords.heading ?? 0 };
+      if (cancelled) return;
+      stop = watchLocation('browse', (f) => {
+        const next = { lat: f.lat, lng: f.lng, heading: f.heading ?? 0 };
         setMe(next);
         if (!centeredOnce.current) {
           centeredOnce.current = true;
@@ -95,7 +96,10 @@ export function MapScreen() {
         }
       });
     })().catch(() => setPermission('denied'));
-    return () => sub?.remove();
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, []);
 
   const recenter = () => me && camera.current?.flyTo({ center: [me.lng, me.lat], zoom: 15, duration: 600 });

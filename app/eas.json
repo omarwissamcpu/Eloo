@@ -26,6 +26,13 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.eloo.app/v1"
       }
+    },
+    "ios-simulator": {
+      "extends": "preview",
+      "ios": {
+        "simulator": true
+      },
+      "credentialsSource": "remote"
     }
   },
   "submit": {
