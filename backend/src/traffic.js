@@ -37,12 +37,11 @@ export function trafficService(db) {
     return usable(await getCell(geohash(lat, lng, 7), headingBucket(heading)), t);
   }
 
-  // Adjust route segment durations with live speeds. One database read per 400 cells,
-  // so long routes stay fast even with a remote database.
-  // coords: [[lng,lat],...]; durations[i], speeds[i] (m/s) describe coords[i] → coords[i+1].
-  async function adjustDuration(coords, durations, speeds) {
+  // Live speed (km/h, or null) for every segment coords[i] → coords[i+1]. One database read
+  // per 400 cells, so long routes stay fast even with a remote database.
+  async function observedAlong(coords) {
     const keys = [];
-    for (let i = 0; i < durations.length; i++) {
+    for (let i = 0; i < coords.length - 1; i++) {
       const a = coords[i], b = coords[i + 1];
       if (!a || !b) { keys.push(null); continue; }
       const hd = bearing(a[1], a[0], b[1], b[0]);
@@ -59,14 +58,28 @@ export function trafficService(db) {
       );
       for (const r of rows) found.set(`${r.cell}:${r.bucket}`, r);
     }
+    return keys.map((k) => (k ? usable(found.get(`${k.cell}:${k.bucket}`), t) : null));
+  }
 
+  // Traffic colour per stretch of road: [[fromIndex, toIndex, level]] with level 1 = slow, 2 = heavy.
+  // expectedKmh[i] is the normal speed of the segment (from the map); without it we judge by speed alone.
+  async function levels(coords, expectedKmh = []) {
+    const obs = await observedAlong(coords);
+    return toRanges(obs.map((o, i) => levelOf(o, expectedKmh[i])));
+  }
+
+  // Adjust route segment durations with live speeds.
+  // coords: [[lng,lat],...]; durations[i], speeds[i] (m/s) describe coords[i] → coords[i+1].
+  async function adjustDuration(coords, durations, speeds) {
+    const obsAll = await observedAlong(coords);
     let total = 0, base = 0, known = 0;
+    const lv = [];
     for (let i = 0; i < durations.length; i++) {
       const d = durations[i] || 0;
       base += d;
-      const k = keys[i];
-      const obs = k ? usable(found.get(`${k.cell}:${k.bucket}`), t) : null;
+      const obs = obsAll[i] ?? null;
       const expected = (speeds?.[i] || 0) * 3.6;
+      lv.push(levelOf(obs, expected));
       if (obs != null && expected > 0) {
         known += d;
         // Slower than normal stretches the time; never assume more than 30% faster than the map.
@@ -76,10 +89,30 @@ export function trafficService(db) {
         total += d;
       }
     }
-    return { duration: total, baseDuration: base, coverage: base ? known / base : 0 };
+    return { duration: total, baseDuration: base, coverage: base ? known / base : 0, traffic: toRanges(lv) };
   }
 
-  return { addSample, observedSpeed, adjustDuration };
+  return { addSample, observedSpeed, adjustDuration, levels };
+}
+
+export function levelOf(obs, expected) {
+  if (obs == null) return 0;
+  if (expected > 0) {
+    const ratio = obs / expected;
+    return ratio < 0.35 ? 2 : ratio < 0.6 ? 1 : 0;
+  }
+  return obs < 12 ? 2 : obs < 25 ? 1 : 0;
+}
+
+function toRanges(lv) {
+  const out = [];
+  for (let i = 0; i < lv.length; i++) {
+    if (!lv[i]) continue;
+    const last = out[out.length - 1];
+    if (last && last[2] === lv[i] && last[1] === i) last[1] = i + 1;
+    else out.push([i, i + 1, lv[i]]);
+  }
+  return out;
 }
 
 export function trafficRoutes(router, auth, svc) {
@@ -104,5 +137,15 @@ export function trafficRoutes(router, auth, svc) {
       accepted++;
     }
     res.json({ accepted });
+  }));
+
+  // Fresh traffic colours for the road ahead while driving.
+  // body: { coords: [[lng,lat],...] (≤ 1500), expected?: [km/h per segment] }
+  router.post('/traffic/levels', auth, h(async (req, res) => {
+    const c = req.body?.coords;
+    if (!Array.isArray(c) || c.length < 2 || c.length > 1500) throw new HttpError(400, 'invalid_coords');
+    if (!c.every((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))) throw new HttpError(400, 'invalid_coords');
+    const exp = Array.isArray(req.body?.expected) ? req.body.expected.map(Number) : [];
+    res.json({ traffic: await svc.levels(c, exp) });
   }));
 }

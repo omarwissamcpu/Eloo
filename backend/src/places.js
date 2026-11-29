@@ -40,25 +40,30 @@ export function overpassProvider(fetchImpl = fetch) {
     if (hit && Date.now() - hit.at < 15 * 60 * 1000) return hit.elements;
     const around = `(around:${radius + 1000},${la.toFixed(3)},${ln.toFixed(3)})`;
     const q = `[out:json][timeout:20];(${sels.map((s) => `nwr${s}${around};`).join('')});out center tags 150;`;
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 25000);
-    try {
-      const elements = await Promise.any(ENDPOINTS.map(async (u) => {
-        const r = await fetchImpl(`${u}?data=${encodeURIComponent(q)}`, { signal: ctrl.signal, headers: { 'User-Agent': 'eloo-backend/1.0' } });
-        if (!r.ok) throw new Error('http_' + r.status);
-        const d = await r.json();
-        return d.elements || [];
-      }));
-      cache.set(key, { at: Date.now(), elements });
-      if (cache.size > 2000) cache.delete(cache.keys().next().value);
-      return elements;
-    } catch {
-      throw new HttpError(502, 'places_unavailable');
-    } finally {
-      clearTimeout(timer);
-      ctrl.abort();
-    }
+    const elements = await overpass(q, fetchImpl, 'places_unavailable');
+    cache.set(key, { at: Date.now(), elements });
+    if (cache.size > 2000) cache.delete(cache.keys().next().value);
+    return elements;
   };
+}
+
+/** Runs one Overpass query on all public servers at once and returns the first good answer. */
+export async function overpass(q, fetchImpl = fetch, errorCode = 'osm_unavailable') {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    return await Promise.any(ENDPOINTS.map(async (u) => {
+      const r = await fetchImpl(`${u}?data=${encodeURIComponent(q)}`, { signal: ctrl.signal, headers: { 'User-Agent': 'eloo-backend/1.0' } });
+      if (!r.ok) throw new Error('http_' + r.status);
+      const d = await r.json();
+      return d.elements || [];
+    }));
+  } catch {
+    throw new HttpError(502, errorCode);
+  } finally {
+    clearTimeout(timer);
+    ctrl.abort();
+  }
 }
 
 export function placeRoutes(router, auth, { placesProvider }) {

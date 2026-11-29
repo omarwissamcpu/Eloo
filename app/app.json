@@ -39,6 +39,12 @@
         }
       ],
       [
+        "expo-sensors",
+        {
+          "motionPermission": "eloo uses motion sensors for the hiking level and to notice potholes while you drive."
+        }
+      ],
+      [
         "expo-font",
         {
           "fonts": [

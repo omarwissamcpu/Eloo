@@ -83,7 +83,7 @@ function simplifySteps(route) {
 }
 
 export function routingRoutes(router, auth, deps) {
-  const { routeProvider, searchProvider, traffic, incidents } = deps;
+  const { routeProvider, searchProvider, incidents } = deps;
 
   // body: { from: {lat,lng}, to: {lat,lng}, via?: [{lat,lng}], mode?: car|motorcycle|taxi|bike|walk }
   router.post('/route', auth, h(async (req, res) => {
@@ -103,14 +103,15 @@ export function routingRoutes(router, auth, deps) {
 
     const routes = await Promise.all(raw.map(async (r, i) => {
       const coords = r.geometry.coordinates;
-      let duration = r.duration, coverage = 0;
+      let duration = r.duration, coverage = 0, traffic = [], expected = [];
       if (m.road) {
         const durs = [], speeds = [];
         for (const leg of r.legs) {
           durs.push(...(leg.annotation?.duration || []));
           speeds.push(...(leg.annotation?.speed || []));
         }
-        if (durs.length) ({ duration, coverage } = await traffic.adjustDuration(coords, durs, speeds));
+        if (durs.length) ({ duration, coverage, traffic } = await deps.traffic.adjustDuration(coords, durs, speeds));
+        expected = speeds.map((v) => Math.round(v * 3.6));
       }
 
       // Incidents that sit on this route.
@@ -132,6 +133,8 @@ export function routingRoutes(router, auth, deps) {
         duration: duration + penalty,
         trafficDelay: Math.max(0, duration + penalty - r.duration * m.factor),
         trafficCoverage: Math.round(coverage * 100) / 100,
+        traffic, // [[fromIndex, toIndex, 1 slow | 2 heavy]] along geometry
+        expected, // normal km/h per segment, so the app can refresh the colours while driving
         blocked,
         incidents: onRoute.map((x) => x.id),
         summary: r.legs.map((l) => l.summary).filter(Boolean).join(' · '),

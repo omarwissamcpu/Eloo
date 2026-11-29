@@ -43,7 +43,7 @@ export type NearbyPlace = {
   detail: string | null; // brand, cuisine, fuel types…
 };
 
-const ENDPOINTS = [
+export const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
@@ -65,7 +65,7 @@ function nameFor(tags: Record<string, string>, lang: string) {
 const cache = new Map<string, { at: number; list: NearbyPlace[] }>();
 
 /** First promise to succeed wins; rejects only if all fail (like Promise.any, for every JS engine). */
-function firstOk<T>(ps: Promise<T>[]): Promise<T> {
+export function firstOk<T>(ps: Promise<T>[]): Promise<T> {
   return new Promise((resolve, reject) => {
     let left = ps.length;
     if (!left) reject(new Error('none'));
@@ -74,12 +74,14 @@ function firstOk<T>(ps: Promise<T>[]): Promise<T> {
 }
 
 /** Places of one category around a point, nearest first. Unnamed places are skipped (except restricted areas). */
-type ServerCall = <T>(path: string, opts?: { signal?: AbortSignal }) => Promise<T>;
+export type ServerCall = <T>(path: string, opts?: { signal?: AbortSignal }) => Promise<T>;
 let viaServer: ServerCall | null = null;
 /** Lets place lookups also go through the eloo server (set once by the session). */
 export function setPlacesServer(call: ServerCall) {
   viaServer = call;
 }
+/** The eloo server, once the session has set it (used by speed limits too). */
+export const placesServer = () => viaServer;
 
 export async function nearby(category: PlaceCategory, at: { lat: number; lng: number }, lang: string, signal?: AbortSignal): Promise<NearbyPlace[]> {
   const def = CATEGORIES[category];

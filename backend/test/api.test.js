@@ -4,6 +4,7 @@ import { io as ioClient } from 'socket.io-client';
 import { loadConfig } from '../src/config.js';
 import { createApp } from '../src/app.js';
 import { overpassProvider } from '../src/places.js';
+import { parseMaxspeed, speedLimitProvider } from '../src/roads.js';
 import { openDb } from '../src/db.js';
 import { normalizePhone } from '../src/auth.js';
 import { geohash } from '../src/geo.js';
@@ -36,7 +37,8 @@ const fakeSearch = async ({ q }) => [{ id: 'n1', name: q, address: 'Baghdad', la
 let ctx, base;
 before(async () => {
   const cfg = loadConfig({ databaseUrl: ':memory:', exposeDevCodes: true, smsProvider: 'console' });
-  ctx = await createApp(cfg, { db: await openDb(':memory:'), routeProvider: fakeOsrm, searchProvider: fakeSearch, placesProvider: async (cat) => [{ type: 'node', id: 1, lat: 33.31, lon: 44.37, tags: { name: cat + ' place' } }] });
+  ctx = await createApp(cfg, { db: await openDb(':memory:'), routeProvider: fakeOsrm, searchProvider: fakeSearch, placesProvider: async (cat) => [{ type: 'node', id: 1, lat: 33.31, lon: 44.37, tags: { name: cat + ' place' } }],
+    speedLimits: async () => [{ s: 60, o: 0, g: [[44.40, 33.30], [44.41, 33.30]] }] });
   await new Promise((r) => ctx.server.listen(0, r));
   base = `http://127.0.0.1:${ctx.server.address().port}/v1`;
 });
@@ -227,6 +229,12 @@ test('route: traffic probes slow a road down and incidents re-rank routes', asyn
   assert.ok(main.duration > 300, `expected jam, got ${main.duration}`);
   assert.ok(main.trafficCoverage > 0.9);
   assert.equal(slow.body.routes[0].summary, 'Side road'); // the side road is now faster
+  // The whole main road is coloured as heavy traffic, and the app can refresh the colours while driving.
+  assert.deepEqual(main.traffic, [[0, 10, 2]]);
+  assert.equal(main.expected.length, 10);
+  const lv = await call('POST', '/traffic/levels', { coords: ROAD.slice(4), expected: main.expected.slice(4) }, t);
+  assert.deepEqual(lv.body.traffic, [[0, 6, 2]]);
+  assert.equal((await call('POST', '/traffic/levels', { coords: [[1, 2]] }, t)).status, 400);
 
   // A full road closure on the side road pushes it last.
   await call('POST', '/incidents', { type: 'closed', subtype: 'road', lat: 33.305, lng: 44.405 }, t);
@@ -306,4 +314,44 @@ test('trips: save, list, detail, owner only, delete, removed with the account', 
   await call('POST', '/trips', trip, a);
   await call('DELETE', '/me', null, a);
   assert.equal((await call('GET', '/trips', null, a)).body.trips.length, 0);
+});
+
+test('speed limits: posted numbers only, served per tile', async () => {
+  assert.equal(parseMaxspeed('60'), 60);
+  assert.equal(parseMaxspeed('50 mph'), 80);
+  assert.equal(parseMaxspeed('IQ:urban'), null);
+  assert.equal(parseMaxspeed('none'), null);
+  const tk = await guest();
+  const r = await call('GET', '/speedlimits?tx=1480&ty=1110', null, tk);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.roads[0].s, 60);
+  assert.equal((await call('GET', '/speedlimits?tx=a&ty=1', null, tk)).status, 400);
+  // Real provider: turns Overpass ways into compact roads and keeps them.
+  let calls = 0;
+  const fake = async () => { calls++; return { ok: true, json: async () => ({ elements: [
+    { type: 'way', tags: { highway: 'primary', maxspeed: '80' }, geometry: [{ lat: 33.3, lon: 44.4 }, { lat: 33.31, lon: 44.41 }] },
+    { type: 'way', tags: { highway: 'residential', maxspeed: 'walk' }, geometry: [{ lat: 33.3, lon: 44.4 }, { lat: 33.31, lon: 44.41 }] },
+  ] }) }; };
+  const p = speedLimitProvider(fake);
+  const roads = await p(9999, 9999);
+  assert.deepEqual(roads, [{ s: 80, o: 0, g: [[44.4, 33.3], [44.41, 33.31]] }]);
+  await p(9999, 9999);
+  assert.ok(calls <= 4); // second call served from the cache
+});
+
+test('bumps: three different drivers feeling the same jolt mark a pothole once', async () => {
+  const [a, b, c] = [await guest(), await guest(), await guest()];
+  const at = { lat: 33.35, lng: 44.45 };
+  const bump = (dx = 0) => ({ bumps: [{ lat: at.lat + dx, lng: at.lng, strength: 1.2, speed: 11, heading: 90, ts: Date.now() }] });
+  assert.equal((await call('POST', '/bumps', bump(), a)).body.created.length, 0);
+  assert.equal((await call('POST', '/bumps', bump(), a)).body.created.length, 0); // same driver twice doesn't count
+  assert.equal((await call('POST', '/bumps', bump(0.0001), b)).body.created.length, 0);
+  const third = await call('POST', '/bumps', bump(0.00005), c);
+  assert.equal(third.body.created.length, 1);
+  assert.equal(third.body.created[0].subtype, 'pothole');
+  // More jolts at the same spot don't make a second report.
+  assert.equal((await call('POST', '/bumps', bump(), c)).body.created.length, 0);
+  // Walking pace (speed bumps felt while parking, phone dropped) is ignored.
+  const slow = await call('POST', '/bumps', { bumps: [{ ...bump().bumps[0], speed: 2 }] }, a);
+  assert.equal(slow.body.accepted, 0);
 });

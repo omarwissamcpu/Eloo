@@ -12,7 +12,8 @@ import { useSession } from '../state/session';
 import { Btn, Card, Txt } from '../components/ui';
 import { Icon } from '../brand/Brand';
 import { brand, radius, space, typeface } from '../theme';
-import { watchCompass, watchLocation, type Fix } from '../nav/location';
+import { watchLocation, type Fix } from '../nav/location';
+import { gyroCompass, watchTilt } from '../nav/motion';
 import { bearing, distance, type LngLat } from '../nav/geo';
 import { fmtDistance, fmtDuration } from '../format';
 import { saveTrip } from '../state/tripStore';
@@ -38,21 +39,17 @@ export function HikingScreen({ onClose, onSaved }: { onClose: () => void; onSave
   const hike = useRef({ startedAt: 0, path: [] as LngLat[], distance: 0, gain: 0, lastAlt: null as number | null, maxKmh: 0 });
   const [, force] = useState(0);
 
-  // Compass: smooth the needle a little so it doesn't jitter.
+  // Compass: magnetometer for true direction, gyroscope for smooth, instant turning.
   useEffect(() => {
-    let last: number | null = null;
-    return watchCompass((deg, acc) => {
-      if (deg < 0) {
-        setHeading(-1);
-        return;
-      }
-      if (last == null) last = deg;
-      const diff = ((deg - last + 540) % 360) - 180;
-      last = (last + diff * 0.35 + 360) % 360;
-      setHeading(last);
-      setCalib(acc);
+    return gyroCompass((deg, acc) => {
+      setHeading(deg);
+      if (deg >= 0) setCalib(acc);
     });
   }, []);
+
+  // Level (bubble) from the gyroscope/accelerometer.
+  const [tilt, setTilt] = useState<{ pitch: number; roll: number } | null>(null);
+  useEffect(() => watchTilt(setTilt), []);
 
   // Position (and the hike recording).
   useEffect(() => {
@@ -176,6 +173,7 @@ export function HikingScreen({ onClose, onSaved }: { onClose: () => void; onSave
                 {hd != null ? `\u2066${Math.round(hd)}°\u2069 ${t(dirOf(hd))}` : '—'}
               </Txt>
               {calib <= 1 && hd != null ? <Txt size={13} center color={c.danger} style={{ marginTop: space(1) }}>{t('compassCalibrate')}</Txt> : null}
+              <Txt size={12} muted center style={{ marginTop: space(1) }}>{t('gyroCompass')}</Txt>
               {toStart ? (
                 <View style={{ flexDirection: row, alignItems: 'center', marginTop: space(2), gap: space(2) }}>
                   <View style={[s.dot, { backgroundColor: brand.violet }]}><Icon name="home" size={16} color="#FFFFFF" /></View>
@@ -185,6 +183,9 @@ export function HikingScreen({ onClose, onSaved }: { onClose: () => void; onSave
             </>
           )}
         </Card>
+
+        {/* Level */}
+        {tilt ? <Level tilt={tilt} /> : null}
 
         {/* Numbers */}
         <View style={{ flexDirection: row, gap: space(2) }}>
@@ -219,6 +220,43 @@ export function HikingScreen({ onClose, onSaved }: { onClose: () => void; onSave
         )}
       </ScrollView>
     </View>
+  );
+}
+
+/** Bubble level: the bubble floats to the high side; Mint when the phone lies flat. */
+function Level({ tilt }: { tilt: { pitch: number; roll: number } }) {
+  const { c, t, row } = useSettings();
+  const size = 132, max = 30; // degrees shown to the edge
+  const flat = Math.abs(tilt.pitch) < 2 && Math.abs(tilt.roll) < 2;
+  const clamp = (v: number) => Math.max(-max, Math.min(max, v)) / max;
+  const r = size / 2 - 14;
+  // Phone top raised (pitch +) → bubble goes up; right side raised (roll −) → bubble goes right.
+  let x = -clamp(tilt.roll) * r, y = -clamp(tilt.pitch) * r;
+  const len = Math.hypot(x, y);
+  if (len > r) { x = (x / len) * r; y = (y / len) * r; }
+  const col = flat ? brand.mint : brand.sun;
+  const fmt = (v: number) => `\u2066${Math.abs(Math.round(v))}°\u2069`;
+  return (
+    <Card style={{ flexDirection: row, alignItems: 'center', gap: space(4) }}>
+      <Svg width={size} height={size}>
+        <Circle cx={size / 2} cy={size / 2} r={size / 2 - 2} fill={c.cardAlt} stroke={c.border} strokeWidth={2} />
+        <Circle cx={size / 2} cy={size / 2} r={16} fill="none" stroke={c.text} strokeWidth={1.5} opacity={0.5} />
+        <Line x1={size / 2} y1={8} x2={size / 2} y2={size - 8} stroke={c.border} strokeWidth={1} />
+        <Line x1={8} y1={size / 2} x2={size - 8} y2={size / 2} stroke={c.border} strokeWidth={1} />
+        <Circle cx={size / 2 + x} cy={size / 2 + y} r={12} fill={col} stroke="#FFFFFF" strokeWidth={2} />
+      </Svg>
+      <View style={{ flex: 1, gap: space(1) }}>
+        <Txt size={18} weight="600">{t('levelTitle')}</Txt>
+        {flat ? (
+          <Txt weight="600" color={brand.mintDeep}>{t('levelFlat')} ✓</Txt>
+        ) : (
+          <>
+            <Txt muted size={14}>{t('tiltFront')}: {fmt(tilt.pitch)}</Txt>
+            <Txt muted size={14}>{t('tiltSide')}: {fmt(tilt.roll)}</Txt>
+          </>
+        )}
+      </View>
+    </Card>
   );
 }
 

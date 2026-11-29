@@ -140,6 +140,15 @@ const en = {
   dirNW: "NW",
   reportsOffline: 'Live reports paused — directions still work',
   reportAhead: '{type} ahead',
+  speedingWarn: 'Slow down, the limit here is {limit}',
+  speedLimit: 'Speed limit',
+  arrivedAuto: 'You have arrived — trip saved',
+  levelTitle: 'Level',
+  levelFlat: 'Level',
+  tiltFront: 'Front / back',
+  tiltSide: 'Left / right',
+  gyroCompass: 'Steadied by the gyroscope',
+  bumpAuto: 'Potholes are noticed automatically while you drive',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   northUp: 'Point north',
@@ -430,6 +439,15 @@ const ar: Record<StringKey, string> = {
   dirNW: "ش.غ",
   reportsOffline: 'البلاغات المباشرة متوقفة — الاتجاهات تعمل',
   reportAhead: '{type} أمامك',
+  speedingWarn: 'خفّف السرعة، الحد هنا {limit}',
+  speedLimit: 'حد السرعة',
+  arrivedAuto: 'وصلت — تم حفظ الرحلة',
+  levelTitle: 'الميزان',
+  levelFlat: 'مستوٍ',
+  tiltFront: 'أمام / خلف',
+  tiltSide: 'يمين / يسار',
+  gyroCompass: 'مثبّتة بالجيروسكوب',
+  bumpAuto: 'يتم رصد الحفر تلقائياً أثناء القيادة',
   zoomIn: 'تكبير',
   zoomOut: 'تصغير',
   northUp: 'اتجاه الشمال',
@@ -718,6 +736,15 @@ const ckb: Record<StringKey, string> = {
   dirNW: "باکووری ڕۆژئاوا",
   reportsOffline: 'ڕاپۆرتە ڕاستەوخۆکان وەستاون — ڕێنمایی کاردەکات',
   reportAhead: '{type} لە پێشەوە',
+  speedingWarn: 'خێرایی کەم بکەرەوە، سنوور لێرە {limit}ە',
+  speedLimit: 'سنووری خێرایی',
+  arrivedAuto: 'گەیشتیت — گەشتەکە پاشەکەوت کرا',
+  levelTitle: 'تەرازوو',
+  levelFlat: 'ڕێک',
+  tiltFront: 'پێشەوە / دواوە',
+  tiltSide: 'چەپ / ڕاست',
+  gyroCompass: 'بە جایرۆسکۆپ جێگیرکراوە',
+  bumpAuto: 'چاڵەکانی ڕێگا بە شێوەی خۆکار دەناسرێنەوە لە کاتی لێخوڕیندا',
   zoomIn: 'گەورەکردن',
   zoomOut: 'بچووککردن',
   northUp: 'ڕووەو باکوور',
@@ -871,4 +898,10 @@ export const LANGS = ['ar', 'ckb', 'en'] as const;
 export type Lang = (typeof LANGS)[number];
 export const LANG_NAMES: Record<Lang, string> = { ar: 'العربية', ckb: 'کوردی', en: 'English' };
 export const strings: Record<Lang, Record<StringKey, string>> = { en, ar, ckb };
+/** Translate outside React (e.g. spoken warnings). Unknown languages fall back to English. */
+export function t(lang: string, key: StringKey, vars?: Record<string, string | number>) {
+  let out = (strings as Record<string, Record<StringKey, string>>)[lang]?.[key] ?? strings.en[key] ?? key;
+  if (vars) for (const [k, v] of Object.entries(vars)) out = out.replace(`{${k}}`, String(v));
+  return out;
+}
 export const isRTLLang = (l: Lang) => l === 'ar' || l === 'ckb';

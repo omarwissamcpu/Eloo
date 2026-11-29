@@ -8,6 +8,7 @@ import { openDb } from './db.js';
 import { authRoutes, authMiddleware, publicUser, verifyToken } from './auth.js';
 import { incidentService, incidentRoutes } from './incidents.js';
 import { trafficService, trafficRoutes } from './traffic.js';
+import { roadRoutes, speedLimitProvider } from './roads.js';
 import { tripRoutes } from './trips.js';
 import { overpassProvider, placeRoutes } from './places.js';
 import { routingRoutes, osrmProvider, photonProvider } from './routing.js';
@@ -89,6 +90,7 @@ export async function createApp(cfg, overrides = {}) {
   incidentRoutes(api, db, io, auth, incidents);
   tripRoutes(api, db, auth);
   trafficRoutes(api, auth, traffic);
+  roadRoutes(api, db, io, auth, { incidents, speedLimits: overrides.speedLimits || speedLimitProvider() });
   placeRoutes(api, auth, { placesProvider: overrides.placesProvider || overpassProvider() });
   routingRoutes(api, auth, {
     routeProvider: overrides.routeProvider || osrmProvider({ car: cfg.osrmUrl, bike: cfg.osrmBikeUrl, foot: cfg.osrmFootUrl }),

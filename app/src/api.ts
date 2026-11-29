@@ -82,6 +82,10 @@ export type Route = {
   summary: string;
   geometry: { type: 'LineString'; coordinates: [number, number][] };
   steps: Step[];
+  /** Live traffic along the geometry: [fromIndex, toIndex, 1 slow | 2 heavy]. */
+  traffic?: [number, number, number][];
+  /** Normal speed (km/h) of each segment, used to refresh the traffic colours while driving. */
+  expected?: number[];
 };
 
 export type Incident = {

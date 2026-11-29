@@ -97,6 +97,17 @@ const SCHEMA = `
     value TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS bumps (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    strength REAL NOT NULL,
+    heading REAL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS bumps_geo ON bumps(lat, lng, created_at);
+
   CREATE TABLE IF NOT EXISTS traffic_cells (
     cell TEXT NOT NULL,
     bucket INTEGER NOT NULL,

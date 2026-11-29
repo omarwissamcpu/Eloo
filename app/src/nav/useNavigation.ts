@@ -10,6 +10,11 @@ import { NAV } from '../config';
 import { cumulative, distance, nearestVertex, project, type LngLat } from './geo';
 import { instruction, isSilent, thenText, withDistance } from './instructions';
 import { say, speechLang, stopSpeaking, voices } from './voice';
+import { bumpDetector, type Bump } from './motion';
+import { speedLimitAt } from './speedLimits';
+import { t as tr } from '../i18n/strings';
+
+export type TrafficRange = [number, number, number]; // [fromIndex, toIndex, 1 slow | 2 heavy]
 
 export type NavState = {
   route: Route;
@@ -22,6 +27,14 @@ export type NavState = {
   rerouting: boolean;
   arrived: boolean;
   weakGps: boolean;
+  /** Current speed in km/h (GPS). */
+  speedKmh: number;
+  /** Posted speed limit of the road you're on (km/h), or null when OpenStreetMap doesn't know it. */
+  speedLimit: number | null;
+  /** Traffic colours along route.geometry (refreshed while driving). */
+  traffic: TrafficRange[];
+  /** Where you are on the route line: segment index and the snapped point. The line behind you is hidden. */
+  progress: { index: number; point: LngLat } | null;
   /** Ends recording and returns what was driven (for the trip history). */
   finish: () => RecordedTrip;
 };
@@ -49,12 +62,25 @@ type Options = {
   sendProbes: (points: object[]) => Promise<unknown>;
   /** Road vehicles share anonymous speeds for live traffic; bike and walk don't. */
   roadMode?: boolean;
+  /** Fresh traffic colours for the road ahead. */
+  fetchTraffic?: (coords: LngLat[], expected: number[]) => Promise<TrafficRange[]>;
+  /** Jolts felt by the phone (potholes); several drivers at one spot become a pothole report. */
+  sendBumps?: (bumps: Bump[]) => Promise<unknown>;
 };
 
-export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, sendProbes, roadMode = true }: Options): NavState {
+const TRAFFIC_REFRESH_MS = 90 * 1000;
+const LIMIT_HOLD_MS = 8000; // keep showing the last limit through short gaps (bridges, junctions)
+
+export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, sendProbes, roadMode = true, fetchTraffic, sendBumps }: Options): NavState {
   const [route, setRoute] = useState(initialRoute);
   const [position, setPosition] = useState<NavState['position']>(null);
   const [along, setAlong] = useState(0);
+  const [progress, setProgress] = useState<NavState['progress']>(null);
+  const [limit, setLimit] = useState<number | null>(null);
+  const [traffic, setTraffic] = useState<TrafficRange[]>(initialRoute.traffic ?? []);
+  const limitRef = useRef({ value: null as number | null, at: 0, warnedAt: 0, overSince: 0 });
+  const lastFix = useRef<{ lat: number; lng: number; speed: number; heading: number; accuracy: number } | null>(null);
+  const bumps = useRef<Bump[]>([]);
   const [rerouting, setRerouting] = useState(false);
   const [arrived, setArrived] = useState(false);
 
@@ -120,16 +146,38 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
     const uploader = setInterval(() => {
       const batch = r.current.probes.splice(0, 120);
       if (batch.length) sendProbes(batch).catch(() => {});
+      const b = bumps.current.splice(0, 30);
+      if (b.length && sendBumps) sendBumps(b).catch(() => {});
     }, NAV.probeUploadMs);
+
+    // Potholes: only for cars/motorcycles/taxis (bikes and walkers shake all the time).
+    const stopBumps = roadMode ? bumpDetector(() => lastFix.current, (b) => bumps.current.push(b)) : () => {};
 
     return () => {
       stopGps();
+      stopBumps();
       clearInterval(uploader);
       deactivateKeepAwake('eloo-nav').catch(() => {});
       stopSpeaking();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Live traffic colours: start with the route's own, refresh the road ahead every 90 s.
+  useEffect(() => {
+    setTraffic(route.traffic ?? []);
+    if (!roadMode || !fetchTraffic || !route.expected?.length) return;
+    const timer = setInterval(() => {
+      const from = r.current.index;
+      const coords = (route.geometry.coordinates as LngLat[]).slice(from, from + 1200);
+      if (coords.length < 2) return;
+      fetchTraffic(coords, route.expected!.slice(from, from + coords.length - 1))
+        .then((ranges) => setTraffic(ranges.map(([a, b, l]) => [a + from, b + from, l] as TrafficRange)))
+        .catch(() => {});
+    }, TRAFFIC_REFRESH_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route]);
 
   // Fresh closure for each route so onFix always sees the current one.
   const onFixRef = useRef<(loc: Fix) => void>(() => {});
@@ -142,6 +190,25 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
     const heading = loc.heading ?? -1;
     const accuracy = loc.accuracy ?? 99;
     setPosition({ coord, heading: Math.max(0, heading), speed, accuracy });
+    lastFix.current = { lat: loc.lat, lng: loc.lng, speed, heading, accuracy };
+
+    // Speed limit of this road (held briefly through gaps), and a spoken warning when well over it.
+    if (roadMode && accuracy <= 40) {
+      const L = limitRef.current;
+      const found = speedLimitAt(coord, speed > 2 ? heading : -1);
+      const tNow = Date.now();
+      if (found != null) { L.value = found; L.at = tNow; }
+      else if (tNow - L.at > LIMIT_HOLD_MS) L.value = null;
+      setLimit(L.value);
+      const kmh = speed * 3.6;
+      if (L.value != null && kmh > L.value + 5) {
+        if (!L.overSince) L.overSince = tNow;
+        if (tNow - L.overSince > 4000 && tNow - L.warnedAt > 120000 && voiceRef.current.on) {
+          L.warnedAt = tNow;
+          say(tr(voiceRef.current.lang as Lang, 'speedingWarn', { limit: L.value }), voiceRef.current.lang, voiceRef.current.id);
+        }
+      } else L.overSince = 0;
+    }
 
     if (roadMode && speed > 0.5 && heading >= 0 && accuracy <= 40) {
       r.current.probes.push({ lat: coord[1], lng: coord[0], speed, heading, accuracy, ts: loc.timestamp });
@@ -193,8 +260,16 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
 
     const a = proj.along;
     setAlong(a);
+    {
+      const s0 = coords[proj.index], s1 = coords[proj.index + 1] ?? s0;
+      const segLen = cum[proj.index + 1] != null ? cum[proj.index + 1] - cum[proj.index] : 0;
+      const f = segLen > 0 ? Math.max(0, Math.min(1, (a - cum[proj.index]) / segLen)) : 0;
+      setProgress({ index: proj.index, point: [s0[0] + (s1[0] - s0[0]) * f, s0[1] + (s1[1] - s0[1]) * f] });
+    }
     const remaining = total - a;
-    if (remaining < NAV.arriveMeters) {
+    const end = coords[coords.length - 1];
+    // Arrived: at the end of the line, or simply standing at the destination (even off the line).
+    if (remaining < NAV.arriveMeters || (end && distance(coord, end) < NAV.arriveMeters + 10 && accuracy < 40)) {
       r.current.arrived = true;
       rec.current.endedAt = Date.now();
       setArrived(true);
@@ -241,6 +316,10 @@ export function useNavigation({ initialRoute, lang, voiceOn, voiceId, reroute, s
     rerouting,
     arrived,
     weakGps: (position?.accuracy ?? 0) > 50,
+    speedKmh: Math.round((position?.speed ?? 0) * 3.6),
+    speedLimit: limit,
+    traffic,
+    progress,
     finish: () => {
       const t = rec.current;
       const end = t.endedAt || Date.now();

@@ -3,11 +3,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { requestLocation, watchLocation } from '../nav/location';
+import { gyroCompass } from '../nav/motion';
 import type { CameraRef } from '@maplibre/maplibre-react-native';
 import type { Incident, LatLng, Mode, Route, TripDetail } from '../api';
 import { modeOf, typeOf } from '../catalog';
 import { distance as geoDistance } from '../nav/geo';
-import type { RecordedTrip } from '../nav/useNavigation';
+import type { RecordedTrip, NavState, TrafficRange } from '../nav/useNavigation';
 import { TripsList, TripDetailScreen, TripStats, placeLabel } from './Trips';
 import { EMERGENCY_NUMBER } from '../config';
 import { useSettings } from '../state/settings';
@@ -72,6 +73,10 @@ export function MapScreen() {
   const [openIncident, setOpenIncident] = useState<Incident | null>(null);
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // Driving: progress on the route (to trim the line behind you) and live traffic colours.
+  const [navLine, setNavLine] = useState<{ progress: NavState['progress']; traffic: TrafficRange[] } | null>(null);
+  // Phone compass for the location arrow while browsing the map.
+  const [compass, setCompass] = useState(-1);
   const centeredOnce = useRef(false);
   const view = useRef<{ zoom: number; bearing: number; center: [number, number] } | null>(null);
   const [bearing, setBearing] = useState(0);
@@ -178,10 +183,25 @@ export function MapScreen() {
     setMode('nav');
   };
 
-  const endNav = async (sel: Route | null, dest: Destination | null) => {
+  useEffect(() => {
+    if (mode === 'nav' || page !== 'map') return;
+    let last = -1, lastAt = 0;
+    return gyroCompass((deg) => {
+      // Only re-render when it turned noticeably (keeps the map smooth).
+      const now = Date.now();
+      if (deg < 0 || (Math.abs(((deg - last + 540) % 360) - 180) < 3 && now - lastAt < 1000)) return;
+      last = deg;
+      lastAt = now;
+      setCompass(Math.round(deg));
+    });
+  }, [mode, page]);
+
+  const endNav = async (sel: Route | null, dest: Destination | null, arrivedMsg = false) => {
     const rec = finishRef.current?.();
     finishRef.current = null;
+    setNavLine(null);
     closePreview();
+    if (arrivedMsg) showToast(t('arrivedAuto'));
     recenter();
     if (!rec || !dest || !startPlace.current || rec.distance < 50) return; // nothing worth keeping
     // Saved on the server, or kept on the phone until the server answers (never lost).
@@ -315,6 +335,9 @@ export function MapScreen() {
           if (p && p.category !== 'restricted') preview({ name: p.name, address: p.detail || '', lat: p.lat, lng: p.lng });
           else if (p) showToast(t('restrictedNote'));
         }}
+        progress={mode === 'nav' ? navLine?.progress : null}
+        traffic={mode === 'nav' ? navLine?.traffic : undefined}
+        compassHeading={compass}
         onAreaChange={loadArea}
         onViewChange={(v) => {
           view.current = v;
@@ -441,6 +464,10 @@ export function MapScreen() {
           roadMode={modeOf(travelMode).road}
           registerFinish={(f) => { finishRef.current = f; }}
           sendProbes={(points) => session.call('/traffic/probes', { body: { points } })}
+          fetchTraffic={(coords, expected) => session.call<{ traffic: TrafficRange[] }>('/traffic/levels', { body: { coords, expected } }).then((r) => r.traffic)}
+          sendBumps={(bumps) => session.call<{ created: Incident[] }>('/bumps', { body: { bumps } }).then((r) => r.created.forEach(upsert))}
+          onLine={setNavLine}
+          onArrived={() => endNav(selected, destination, true)}
           onRouteChange={(r) => {
             setRoutes([r]);
             setSelectedId(r.id);
@@ -506,6 +533,10 @@ function ActiveNav(props: {
   voiceId: string | null;
   fetchRoutes: (from: LatLng, to: LatLng) => Promise<Route[]>;
   sendProbes: (points: object[]) => Promise<unknown>;
+  fetchTraffic: (coords: LngLat[], expected: number[]) => Promise<TrafficRange[]>;
+  sendBumps: (bumps: object[]) => Promise<unknown>;
+  onLine: (l: { progress: NavState['progress']; traffic: TrafficRange[] }) => void;
+  onArrived: () => void;
   roadMode: boolean;
   registerFinish: (f: () => RecordedTrip) => void;
   onRouteChange: (r: Route) => void;
@@ -522,6 +553,8 @@ function ActiveNav(props: {
     voiceOn: props.voiceOn,
     voiceId: props.voiceId,
     sendProbes: props.sendProbes,
+    fetchTraffic: props.fetchTraffic,
+    sendBumps: props.sendBumps,
     roadMode: props.roadMode,
     reroute: async (from) => {
       const rs = await props.fetchRoutes({ lng: from[0], lat: from[1] }, props.destination);
@@ -529,7 +562,18 @@ function ActiveNav(props: {
     },
   });
 
-  const { onRouteChange, onPosition } = props;
+  const { onRouteChange, onPosition, onLine, onArrived } = props;
+  useEffect(() => {
+    onLine({ progress: nav.progress, traffic: nav.traffic });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nav.progress, nav.traffic]);
+  // Arrived: show "You have arrived" for a few seconds, then end the trip by itself and save it.
+  useEffect(() => {
+    if (!nav.arrived) return;
+    const timer = setTimeout(onArrived, 4000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nav.arrived]);
   props.registerFinish(nav.finish);
   useEffect(() => {
     if (nav.route !== props.route) onRouteChange(nav.route);

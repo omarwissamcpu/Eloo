@@ -75,6 +75,12 @@ export function NavPanel({ nav, muted, onToggleMute, onEnd, onReport, ahead }: P
         ) : null}
       </View>
 
+      {/* Speed and the road's speed limit (from OpenStreetMap, when known) */}
+      <View style={[s.speedBox, { bottom: insets.bottom + 150, [row === 'row' ? 'left' : 'right']: space(4), flexDirection: row }]}>
+        <SpeedBadge kmh={nav.speedKmh} limit={nav.speedLimit} />
+        {nav.speedLimit != null ? <LimitSign kmh={nav.speedLimit} /> : null}
+      </View>
+
       <View style={[s.side, { bottom: insets.bottom + 150, [row === 'row' ? 'right' : 'left']: space(4) }]}>
         <RoundButton icon={muted ? 'microphone' : 'voice'} label={muted ? t('voiceOff') : t('voiceOn')} onPress={onToggleMute} style={{ marginBottom: space(3), opacity: muted ? 0.6 : 1 }} />
         <RoundButton icon="report" label={t('report')} onPress={onReport} color={c.report} textColor={c.reportText} />
@@ -96,7 +102,33 @@ export function NavPanel({ nav, muted, onToggleMute, onEnd, onReport, ahead }: P
   );
 }
 
+function SpeedBadge({ kmh, limit }: { kmh: number; limit: number | null }) {
+  const { c, t } = useSettings();
+  const over = limit != null && kmh > limit + 5;
+  const bg = over ? brand.coral : c.card;
+  const fg = over ? '#FFFFFF' : c.text;
+  return (
+    <View style={[s.speed, { backgroundColor: bg }]} accessibilityLabel={`${kmh} ${t('kmh')}`}>
+      <Txt size={26} weight="700" kind="display" color={fg} center style={{ lineHeight: 30 }}>{kmh}</Txt>
+      <Txt size={11} weight="600" color={fg} center style={{ opacity: 0.8 }}>{t('kmh')}</Txt>
+    </View>
+  );
+}
+
+/** Round speed-limit sign: white with a red ring, like the real road signs. */
+function LimitSign({ kmh }: { kmh: number }) {
+  const { t } = useSettings();
+  return (
+    <View style={s.limit} accessibilityLabel={`${t('speedLimit')} ${kmh}`}>
+      <Txt size={kmh >= 100 ? 17 : 20} weight="700" kind="display" color={brand.ink} center>{kmh}</Txt>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  speedBox: { position: 'absolute', alignItems: 'center', gap: space(2) },
+  speed: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 5 },
+  limit: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FFFFFF', borderWidth: 6, borderColor: '#E5243B', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   top: { position: 'absolute', left: space(3), right: space(3) },
   banner: { borderRadius: radius.lg, paddingVertical: space(3.5), paddingHorizontal: space(4), alignItems: 'center', minHeight: 92 },
   then: { marginTop: space(1.5), borderRadius: radius.md, paddingHorizontal: space(3), paddingVertical: space(1.5), alignItems: 'center' },
