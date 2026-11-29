@@ -21,7 +21,7 @@ type Props = {
   onRemoved: (id: string) => void;
 };
 
-export function IncidentSheet({ incident, me, onClose, onChanged, onRemoved }: Props) {
+export function IncidentSheet({ incident, me, onClose, onChanged, onRemoved, onNavigate }: Props & { onNavigate?: (inc: Incident) => void }) {
   const { c, t, row } = useSettings();
   const { call } = useSession();
   const [busy, setBusy] = useState(false);
@@ -64,7 +64,7 @@ export function IncidentSheet({ incident, me, onClose, onChanged, onRemoved }: P
     <Sheet visible onClose={onClose}>
       <View style={{ flexDirection: row, alignItems: 'center', marginBottom: space(1) }}>
         <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: type.color, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={type.icon} size={26} color="#12262E" />
+          <Icon name={type.icon} size={26} color={type.key === 'help' ? '#FFFFFF' : '#12262E'} />
         </View>
         <View style={{ flex: 1, marginHorizontal: space(3) }}>
           <Txt size={20} weight="600">
@@ -86,6 +86,9 @@ export function IncidentSheet({ incident, me, onClose, onChanged, onRemoved }: P
         ))}
       </View>
 
+      {type.key === 'help' && onNavigate ? (
+        <Btn title={t('goHelp')} icon="start" variant="accent" onPress={() => { onNavigate(incident); comment('on_my_way'); }} style={{ marginTop: space(4) }} />
+      ) : null}
       <View style={{ flexDirection: row, gap: space(3), marginTop: space(4) }}>
         <Btn title={t('stillThere')} icon="thumbs_up" onPress={() => vote(true)} disabled={busy} style={{ flex: 1 }} />
         <Btn title={t('notThere')} icon="thumbs_down" variant="secondary" onPress={() => vote(false)} disabled={busy} style={{ flex: 1 }} />

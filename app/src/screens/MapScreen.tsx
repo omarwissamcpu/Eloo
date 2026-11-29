@@ -29,6 +29,12 @@ import { Settings } from './Settings';
 import { brand, radius, space } from '../theme';
 import { Icon, Mark } from '../brand/Brand';
 import { directRoute, isServerDown, placeName } from '../direct';
+import { saveTrip } from '../state/tripStore';
+import { CATEGORIES, setPlacesServer, type NearbyPlace, type PlaceCategory } from '../map/places';
+import { HelpScreen } from './HelpScreen';
+import { AroundScreen } from './AroundScreen';
+import { HikingScreen } from './HikingScreen';
+import { MenuSheet } from '../components/MenuSheet';
 
 type Me = LatLng & { heading: number };
 
@@ -39,12 +45,17 @@ export function MapScreen() {
   const camera = useRef<CameraRef>(null);
   const { incidents, loadArea, upsert, remove, online } = useIncidents();
 
+  useEffect(() => setPlacesServer(session.call), [session.call]);
   const [permission, setPermission] = useState<'unknown' | 'granted' | 'denied'>('unknown');
   const [me, setMe] = useState<Me | null>(null);
   const [mode, setMode] = useState<'browse' | 'preview' | 'nav'>('browse');
   const [search, setSearch] = useState<SearchPurpose | null>(null);
   const [backToSettings, setBackToSettings] = useState(false);
-  const [page, setPage] = useState<'map' | 'settings' | 'trips' | 'trip'>('map');
+  const [page, setPage] = useState<'map' | 'settings' | 'trips' | 'trip' | 'help' | 'around' | 'landmarks' | 'restricted' | 'hiking'>('map');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tripsBack, setTripsBack] = useState<'settings' | 'map'>('settings');
+  // Places from Around you shown as pins on the map (tap one to get directions).
+  const [poi, setPoi] = useState<{ category: PlaceCategory; places: NearbyPlace[] } | null>(null);
   const [tripId, setTripId] = useState<string | null>(null);
   const [summary, setSummary] = useState<TripDetail | null>(null);
   const [travelMode, setTravelMode] = useState<Mode>(defaultMode);
@@ -173,21 +184,16 @@ export function MapScreen() {
     closePreview();
     recenter();
     if (!rec || !dest || !startPlace.current || rec.distance < 50) return; // nothing worth keeping
-    try {
-      const r = await session.call<{ trip: TripDetail }>('/trips', {
-        body: {
-          mode: travelMode,
-          from: startPlace.current,
-          to: { label: dest.name, lat: dest.lat, lng: dest.lng },
-          ...rec,
-          trafficDelay: sel?.trafficDelay ?? 0,
-          reports: navReports.current,
-        },
-      });
-      setSummary(r.trip);
-    } catch {
-      // Offline: the trip is not saved; navigation itself was unaffected.
-    }
+    // Saved on the server, or kept on the phone until the server answers (never lost).
+    const trip = await saveTrip(session.call, {
+      mode: travelMode,
+      from: startPlace.current,
+      to: { label: dest.name, lat: dest.lat, lng: dest.lng },
+      ...rec,
+      trafficDelay: sel?.trafficDelay ?? 0,
+      reports: navReports.current,
+    });
+    setSummary(trip);
   };
 
   const closePreview = () => {
@@ -215,28 +221,29 @@ export function MapScreen() {
 
   const isSaved = !!destination && session.places.some((p) => Math.abs(p.lat - destination.lat) < 1e-5 && Math.abs(p.lng - destination.lng) < 1e-5);
 
-  // ---- Screens -------------------------------------------------------------
+  // ---- Pages (drawn over the map, so the map stays loaded underneath) --------
+  const goTo = (p: { name: string; lat: number; lng: number }, m?: Mode) => {
+    setPage('map');
+    // Let the map come back on screen before framing the route.
+    setTimeout(() => preview({ name: p.name, address: '', lat: p.lat, lng: p.lng }, m), 50);
+  };
+  let pageView: React.ReactNode = null;
   if (page === 'trips') {
-    return <TripsList onBack={() => setPage('settings')} onOpen={(id) => { setTripId(id); setPage('trip'); }} />;
-  }
-  if (page === 'trip' && tripId) {
-    return (
+    pageView = <TripsList onBack={() => setPage(tripsBack)} onOpen={(id) => { setTripId(id); setPage('trip'); }} />;
+  } else if (page === 'trip' && tripId) {
+    pageView = (
       <TripDetailScreen
         id={tripId}
         onBack={() => setPage('trips')}
         onDeleted={() => setPage('trips')}
-        onGoAgain={(tr) => {
-          setPage('map');
-          preview({ name: placeLabel(tr.to), address: '', lat: tr.to.lat, lng: tr.to.lng }, tr.mode);
-        }}
+        onGoAgain={(tr) => goTo({ name: placeLabel(tr.to), lat: tr.to.lat, lng: tr.to.lng }, tr.mode)}
       />
     );
-  }
-  if (page === 'settings') {
-    return (
+  } else if (page === 'settings') {
+    pageView = (
       <Settings
         onClose={() => setShowSettings(false)}
-        onOpenTrips={() => setPage('trips')}
+        onOpenTrips={() => { setTripsBack('settings'); setPage('trips'); }}
         onSetPlace={(kind) => {
           setShowSettings(false);
           setBackToSettings(true);
@@ -244,6 +251,38 @@ export function MapScreen() {
         }}
       />
     );
+  } else if (page === 'help') {
+    pageView = (
+      <HelpScreen
+        me={me}
+        onClose={() => setPage('map')}
+        onNavigate={(p) => goTo(p)}
+        onCreated={(inc) => upsert(inc)}
+        onClosed={(id) => remove(id)}
+      />
+    );
+  } else if (page === 'around' || page === 'landmarks' || page === 'restricted') {
+    pageView = (
+      <AroundScreen
+        key={page}
+        me={me}
+        initial={page === 'around' ? undefined : page}
+        title={page === 'landmarks' ? t('menuLandmarks') : page === 'restricted' ? t('menuRestricted') : undefined}
+        onClose={() => setPage('map')}
+        onNavigate={(p) => goTo(p)}
+        onShowOnMap={(category, places) => {
+          setPoi({ category, places });
+          setPage('map');
+          setTimeout(() => {
+            const pts = places.map((p) => [p.lng, p.lat] as LngLat);
+            if (me) pts.push([me.lng, me.lat]);
+            if (pts.length) camera.current?.fitBounds(bounds(pts), { padding: { top: insets.top + 140, bottom: 160, left: 50, right: 50 }, duration: 700 });
+          }, 80);
+        }}
+      />
+    );
+  } else if (page === 'hiking') {
+    pageView = <HikingScreen onClose={() => setPage('map')} onSaved={showToast} />;
   }
 
   const selected = routes.find((r) => r.id === selectedId) || null;
@@ -270,6 +309,12 @@ export function MapScreen() {
               }
             : undefined
         }
+        pois={poi?.places.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, icon: CATEGORIES[p.category].icon, color: CATEGORIES[p.category].color }))}
+        onPoiPress={(id) => {
+          const p = poi?.places.find((x) => x.id === id);
+          if (p && p.category !== 'restricted') preview({ name: p.name, address: p.detail || '', lat: p.lat, lng: p.lng });
+          else if (p) showToast(t('restrictedNote'));
+        }}
         onAreaChange={loadArea}
         onViewChange={(v) => {
           view.current = v;
@@ -282,6 +327,9 @@ export function MapScreen() {
       {mode === 'browse' && (
         <>
           <View style={[s.topBar, { top: insets.top + space(2), flexDirection: row }]}>
+            <Pressable onPress={() => setMenuOpen(true)} style={[s.menuBtn, { backgroundColor: c.card }]} accessibilityRole="button" accessibilityLabel={t('menu')}>
+              <Icon name="menu" size={24} color={c.text} />
+            </Pressable>
             <Pressable onPress={() => setSearch('go')} style={[s.searchPill, { backgroundColor: c.card, flexDirection: row }]}>
               <Mark height={20} color={scheme === 'dark' ? brand.mint : brand.midnight} />
               <Txt muted size={17} style={{ flex: 1, marginHorizontal: space(3) }}>{t('searchPlaceholder')}</Txt>
@@ -291,6 +339,16 @@ export function MapScreen() {
               <Avatar id={session.user?.avatar} size={44} />
             </Pressable>
           </View>
+
+          {poi && (
+            <View style={{ position: 'absolute', left: space(4), right: space(4), top: insets.top + 76 + (online ? 0 : 40), alignItems: 'center' }}>
+              <Pressable onPress={() => setPoi(null)} style={[s.offline, { backgroundColor: c.card, flexDirection: row, ...shadowStyle }]}>
+                <Icon name={CATEGORIES[poi.category].icon} size={16} color={c.text} />
+                <Txt size={13} weight="600" style={{ marginHorizontal: space(1.5) }}>{t('showingOnMap', { name: t(('cat_' + poi.category) as StringKey) })}</Txt>
+                <Icon name="close" size={16} color={c.muted} />
+              </Pressable>
+            </View>
+          )}
 
           {!online && (
             <View pointerEvents="none" style={{ position: 'absolute', left: space(4), right: space(4), top: insets.top + 76, alignItems: 'center' }}>
@@ -416,7 +474,19 @@ export function MapScreen() {
           </View>
         ) : null}
       </Sheet>
-      <IncidentSheet incident={openIncident} me={me} onClose={() => setOpenIncident(null)} onChanged={(inc) => { upsert(inc); setOpenIncident(inc); }} onRemoved={remove} />
+      <IncidentSheet incident={openIncident} me={me} onClose={() => setOpenIncident(null)} onChanged={(inc) => { upsert(inc); setOpenIncident(inc); }} onRemoved={remove} onNavigate={(inc) => { setOpenIncident(null); preview({ name: t('inc_help'), address: '', lat: inc.lat, lng: inc.lng }); }} />
+
+      {pageView ? <View style={StyleSheet.absoluteFill}>{pageView}</View> : null}
+
+      <MenuSheet
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onPick={(p) => {
+          setMenuOpen(false);
+          if (p === 'trips') setTripsBack('map');
+          setPage(p);
+        }}
+      />
 
       {toast && (
         <View pointerEvents="none" style={[s.toast, { top: insets.top + (mode === 'nav' ? 140 : 76), backgroundColor: scheme === 'dark' ? brand.mint : brand.ink }]}>
@@ -504,6 +574,7 @@ const s = StyleSheet.create({
   compass: { position: 'absolute', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...shadowStyle },
   topBar: { position: 'absolute', left: space(4), right: space(4), alignItems: 'center', gap: space(3) },
   searchPill: { flex: 1, minHeight: 56, borderRadius: radius.pill, alignItems: 'center', paddingHorizontal: space(5), ...shadowStyle },
+  menuBtn: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', ...shadowStyle },
   avatarBtn: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', ...shadowStyle },
   permission: { position: 'absolute', left: space(4), right: space(4) },
   sideStack: { position: 'absolute' },

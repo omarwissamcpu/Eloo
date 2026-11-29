@@ -82,7 +82,8 @@ export function incidentRoutes(router, db, io, auth, svc) {
       `SELECT * FROM incidents WHERE status = 'active' AND type = ? AND expires_at > ?
         AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?`,
       type, now(), la - 0.002, la + 0.002, ln - 0.002, ln + 0.002,
-    )).find((r) => haversine(r.lat, r.lng, la, ln) < 150);
+    )).find((r) => haversine(r.lat, r.lng, la, ln) < 150 && (type !== 'help' || r.user_id === req.user.id));
+    // Help requests are personal: only the same driver's open request is reused, never someone else's.
     const ttl = INCIDENT_TYPES[type].ttl;
 
     if (near) {
@@ -102,7 +103,8 @@ export function incidentRoutes(router, db, io, auth, svc) {
     const id = newId('inc');
     await db.run(`INSERT INTO incidents (id, user_id, type, subtype, lat, lng, heading, created_at, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, req.user.id, type, subtype, la, ln, heading, now(), now() + Math.round(ttl * trust));
-    await db.run('UPDATE users SET points = points + 5 WHERE id = ?', req.user.id);
+    // Reporting earns points; asking for help does not.
+    if (type !== 'help') await db.run('UPDATE users SET points = points + 5 WHERE id = ?', req.user.id);
     const inc = await svc.toPublic(await svc.getOne(id));
     io?.emit('incident:new', inc);
     res.status(201).json({ incident: inc, merged: false });
@@ -115,10 +117,24 @@ export function incidentRoutes(router, db, io, auth, svc) {
     if (!isValidComment(row.type, key)) throw new HttpError(400, 'invalid_comment');
     if (!commentLimiter(req.user.id)) throw new HttpError(429, 'too_many_comments');
     const dup = await db.get('SELECT 1 AS x FROM incident_comments WHERE incident_id = ? AND user_id = ? AND comment_key = ?', row.id, req.user.id, key);
-    if (!dup) await db.run('INSERT INTO incident_comments (id, incident_id, user_id, comment_key, created_at) VALUES (?, ?, ?, ?, ?)', newId('c'), row.id, req.user.id, key, now());
+    if (!dup) {
+      await db.run('INSERT INTO incident_comments (id, incident_id, user_id, comment_key, created_at) VALUES (?, ?, ?, ?, ?)', newId('c'), row.id, req.user.id, key, now());
+      // Helpers: going to help another driver earns points.
+      if (row.type === 'help' && key === 'on_my_way' && row.user_id !== req.user.id) await db.run('UPDATE users SET points = points + 10 WHERE id = ?', req.user.id);
+    }
     const inc = await svc.toPublic(await svc.getOne(row.id));
     io?.emit('incident:update', inc);
     res.status(201).json({ incident: inc });
+  }));
+
+  // The reporter closes their own report (e.g. "I don't need help any more").
+  router.delete('/incidents/:id', auth, h(async (req, res) => {
+    const row = await svc.getOne(req.params.id);
+    if (!row || row.status !== 'active') return res.json({ removed: false });
+    if (row.user_id !== req.user.id) throw new HttpError(403, 'not_yours');
+    await db.run("UPDATE incidents SET status = 'removed' WHERE id = ?", row.id);
+    io?.emit('incident:removed', { id: row.id });
+    res.json({ removed: true });
   }));
 
   // body: { still: true | false }

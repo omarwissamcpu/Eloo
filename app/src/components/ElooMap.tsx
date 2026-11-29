@@ -15,7 +15,7 @@ import type { Incident, LatLng, Mode, Route } from '../api';
 import { DEFAULT_CENTER } from '../config';
 import { typeOf } from '../catalog';
 import { useSettings } from '../state/settings';
-import { Pin } from '../brand/Brand';
+import { Pin, type IconName } from '../brand/Brand';
 import { brand } from '../theme';
 
 type Props = {
@@ -32,10 +32,13 @@ type Props = {
   onViewChange?: (v: { zoom: number; bearing: number; center: [number, number] }) => void;
   bottomInset: number;
   travelMode?: Mode;
+  /** Places from Around you (restaurants, fuel…) shown as pins. */
+  pois?: { id: string; lat: number; lng: number; icon: IconName; color: string }[];
+  onPoiPress?: (id: string) => void;
 };
 
 export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
-  { navigating, routes, selectedRouteId, onSelectRoute, incidents, onIncidentPress, destination, onLongPress, onAreaChange, onViewChange, bottomInset, travelMode = 'car' },
+  { navigating, routes, selectedRouteId, onSelectRoute, incidents, onIncidentPress, destination, onLongPress, onAreaChange, onViewChange, bottomInset, pois, onPoiPress, travelMode = 'car' },
   cameraRef,
 ) {
   const { scheme, c, map3d } = useSettings();
@@ -129,10 +132,17 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
         const type = typeOf(inc.type);
         return (
           <Marker key={inc.id} id={inc.id} lngLat={[inc.lng, inc.lat]} anchor="bottom" onPress={() => onIncidentPress(inc)}>
-            <Pin name={type.icon} color={type.color} size={38} />
+            <Pin name={type.icon} color={type.color} size={type.key === 'help' ? 44 : 38} iconColor={type.key === 'help' ? '#FFFFFF' : undefined} />
           </Marker>
         );
       })}
+
+      {!navigating &&
+        pois?.map((p) => (
+          <Marker key={'poi-' + p.id} id={'poi-' + p.id} lngLat={[p.lng, p.lat]} anchor="bottom" onPress={() => onPoiPress?.(p.id)}>
+            <Pin name={p.icon} color={p.color} size={34} />
+          </Marker>
+        ))}
 
       {destination && (
         <Marker id="destination" lngLat={[destination.lng, destination.lat]} anchor="bottom">

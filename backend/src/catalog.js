@@ -51,6 +51,14 @@ export const INCIDENT_TYPES = {
     comments: ['very_low_visibility', 'drive_carefully', 'clearing_up'],
     routePenaltySec: {},
   },
+  // Roadside help request from a driver who is stuck. Nearby eloo drivers see it and can answer
+  // with a preset. It never slows routes; it expires after an hour or when the driver closes it.
+  help: {
+    ttl: 60 * MIN,
+    subtypes: ['flat_tire', 'fuel', 'breakdown', 'medical'],
+    comments: ['on_my_way', 'help_arrived', 'still_waiting', 'no_longer_needed'],
+    routePenaltySec: {},
+  },
 };
 
 export function isValidIncident(type, subtype) {

@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { Incident, LatLng } from '../api';
-import { INCIDENT_TYPES, type IncidentType } from '../catalog';
+import { REPORT_TYPES, type IncidentType } from '../catalog';
 import { useSettings } from '../state/settings';
 import { useSession } from '../state/session';
 import { errorKey } from '../errors';
@@ -60,7 +60,7 @@ export function ReportSheet({ visible, onClose, position, onReported }: Props) {
 
       {!type ? (
         <View style={[s.grid, { flexDirection: row }]}>
-          {INCIDENT_TYPES.map((tp) => (
+          {REPORT_TYPES.map((tp) => (
             <Pressable
               key={tp.key}
               disabled={!position || busy}

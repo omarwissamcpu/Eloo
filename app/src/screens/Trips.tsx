@@ -6,6 +6,7 @@ import { Camera, GeoJSONSource, Layer, Map, Marker } from '@maplibre/maplibre-re
 import type { Trip, TripDetail } from '../api';
 import { MAP_STYLES } from '../config';
 import { useBrandMapStyle } from '../map/brandStyle';
+import { deleteLocalTrip, isLocalTrip, localTrip, localTrips, syncTrips } from '../state/tripStore';
 import { modeOf } from '../catalog';
 import { useSettings } from '../state/settings';
 import { useSession } from '../state/session';
@@ -34,7 +35,7 @@ export function dayLabel(ms: number, t: T, lang: string) {
   }
 }
 
-function Header({ title, onBack }: { title: string; onBack: () => void }) {
+export function Header({ title, onBack }: { title: string; onBack: () => void }) {
   const { row, rtl } = useSettings();
   const insets = useSafeAreaInsets();
   return (
@@ -75,8 +76,24 @@ export function TripsList({ onBack, onOpen }: { onBack: () => void; onOpen: (id:
   const [trips, setTrips] = useState<Trip[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Upload anything kept on the phone first, then show server trips plus any still waiting.
   useEffect(() => {
-    call<{ trips: Trip[] }>('/trips').then((r) => setTrips(r.trips)).catch((e) => setError(t(errorKey(e))));
+    let live = true;
+    (async () => {
+      await syncTrips(call);
+      const local = await localTrips();
+      try {
+        const r = await call<{ trips: Trip[] }>('/trips');
+        if (live) setTrips([...local, ...r.trips].sort((a, b) => b.startedAt - a.startedAt));
+      } catch (e) {
+        if (!live) return;
+        if (local.length) setTrips(local);
+        else setError(t(errorKey(e)));
+      }
+    })();
+    return () => {
+      live = false;
+    };
   }, [call, t]);
 
   return (
@@ -119,6 +136,10 @@ export function TripDetailScreen({ id, onBack, onDeleted, onGoAgain }: { id: str
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isLocalTrip(id)) {
+      localTrip(id).then((tr) => (tr ? setTrip(tr) : setError(t('errorGeneric'))));
+      return;
+    }
     call<{ trip: TripDetail }>('/trips/' + id).then((r) => setTrip(r.trip)).catch((e) => setError(t(errorKey(e))));
   }, [call, id, t]);
 
@@ -130,7 +151,7 @@ export function TripDetailScreen({ id, onBack, onDeleted, onGoAgain }: { id: str
   const remove = useCallback(() => {
     Alert.alert(t('deleteTrip'), t('deleteTripConfirm'), [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('deleteTrip'), style: 'destructive', onPress: () => call('/trips/' + id, { method: 'DELETE' }).then(onDeleted).catch(() => {}) },
+      { text: t('deleteTrip'), style: 'destructive', onPress: () => (isLocalTrip(id) ? deleteLocalTrip(id) : call('/trips/' + id, { method: 'DELETE' })).then(onDeleted).catch(() => {}) },
     ]);
   }, [call, id, onDeleted, t]);
   const miniStyle = useBrandMapStyle(scheme);

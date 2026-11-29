@@ -18,7 +18,12 @@ export const INCIDENT_TYPES: IncidentType[] = [
   { key: 'hazard', icon: 'alert', color: '#FFC93C', subtypes: ['pothole', 'object', 'stopped_vehicle', 'construction', 'animal'], comments: ['on_the_road', 'on_the_shoulder', 'drive_carefully', 'cleared'] },
   { key: 'slowdown', icon: 'slowdown', color: '#FFC93C', subtypes: [], comments: ['moving_slowly', 'long_queue', 'clearing_up', 'use_alternative'] },
   { key: 'visibility', icon: 'visibility', color: '#C9BEFF', subtypes: ['dust', 'fog', 'smoke'], comments: ['very_low_visibility', 'drive_carefully', 'clearing_up'] },
+  // Roadside help requests (asked from Emergency help, not from the Report grid).
+  { key: 'help', icon: 'helper', color: '#6B4EFF', subtypes: ['flat_tire', 'fuel', 'breakdown', 'medical'], comments: ['on_my_way', 'help_arrived', 'still_waiting', 'no_longer_needed'] },
 ];
+
+/** Types offered in the Report grid (help requests come from Emergency help). */
+export const REPORT_TYPES = INCIDENT_TYPES.filter((t) => t.key !== 'help');
 
 export const typeOf = (key: string) => INCIDENT_TYPES.find((t) => t.key === key) || INCIDENT_TYPES[4];
 
@@ -55,7 +60,8 @@ export const modeOf = (key: string | null | undefined) => MODES.find((m) => m.ke
 
 /** Preset report comment colours (brand p. 31): one vivid chip per meaning, Ink text. */
 export function commentTone(key: string): string {
-  if (/cleared|clearing_up|passable/.test(key)) return '#B5F23D'; // Zest Lime — good news
+  if (/cleared|clearing_up|passable|help_arrived|on_my_way/.test(key)) return '#B5F23D'; // Zest Lime — good news
+  if (/still_waiting/.test(key)) return '#FFC93C';
   if (/stopped|slowly|queue|stuck/.test(key)) return '#FFC93C'; // Sun — slow
   if (/blocked|deep|on_the_road|low_visibility|emergency/.test(key)) return '#FF8C7D'; // Coral 300 — blocking
   if (/alternative|detour|event|works/.test(key)) return '#70CBFF'; // Sky 300 — info

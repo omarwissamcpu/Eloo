@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { io as ioClient } from 'socket.io-client';
 import { loadConfig } from '../src/config.js';
 import { createApp } from '../src/app.js';
+import { overpassProvider } from '../src/places.js';
 import { openDb } from '../src/db.js';
 import { normalizePhone } from '../src/auth.js';
 import { geohash } from '../src/geo.js';
@@ -35,7 +36,7 @@ const fakeSearch = async ({ q }) => [{ id: 'n1', name: q, address: 'Baghdad', la
 let ctx, base;
 before(async () => {
   const cfg = loadConfig({ databaseUrl: ':memory:', exposeDevCodes: true, smsProvider: 'console' });
-  ctx = await createApp(cfg, { db: await openDb(':memory:'), routeProvider: fakeOsrm, searchProvider: fakeSearch });
+  ctx = await createApp(cfg, { db: await openDb(':memory:'), routeProvider: fakeOsrm, searchProvider: fakeSearch, placesProvider: async (cat) => [{ type: 'node', id: 1, lat: 33.31, lon: 44.37, tags: { name: cat + ' place' } }] });
   await new Promise((r) => ctx.server.listen(0, r));
   base = `http://127.0.0.1:${ctx.server.address().port}/v1`;
 });
@@ -146,6 +147,53 @@ test('incidents: report, merge duplicates, preset comments only, vote away, live
   assert.ok(names.includes('incident:update'));
   assert.ok(names.includes('incident:removed'));
   socket.close();
+});
+
+test('roadside help: own request only, never merged with others, helpers earn points, owner closes it', async () => {
+  const stuck = await guest(), alsoStuck = await guest(), helper = await guest();
+  const me = async (t) => (await call('GET', '/me', null, t)).body.user.points;
+  const before = await me(stuck);
+  const req1 = await call('POST', '/incidents', { type: 'help', subtype: 'flat_tire', lat: 33.31, lng: 44.41 }, stuck);
+  assert.equal(req1.status, 201);
+  assert.equal(await me(stuck), before); // asking for help earns nothing
+  const req2 = await call('POST', '/incidents', { type: 'help', subtype: 'fuel', lat: 33.3101, lng: 44.4101 }, alsoStuck);
+  assert.equal(req2.body.merged, false); // a different driver nearby gets their own request
+  const again = await call('POST', '/incidents', { type: 'help', subtype: 'flat_tire', lat: 33.3102, lng: 44.4102 }, stuck);
+  assert.equal(again.body.incident.id, req1.body.incident.id); // same driver: reuses the open request
+
+  const helperBefore = await me(helper);
+  assert.equal((await call('POST', `/incidents/${req1.body.incident.id}/comments`, { key: 'on_my_way' }, helper)).status, 201);
+  assert.equal(await me(helper), helperBefore + 10);
+  assert.equal((await call('POST', `/incidents/${req1.body.incident.id}/comments`, { key: 'lane_blocked' }, helper)).status, 400);
+
+  assert.equal((await call('DELETE', `/incidents/${req1.body.incident.id}`, null, helper)).status, 403);
+  assert.equal((await call('DELETE', `/incidents/${req1.body.incident.id}`, null, stuck)).body.removed, true);
+  const left = (await call('GET', '/incidents?bbox=44.40,33.30,44.42,33.32', null, helper)).body.incidents;
+  assert.deepEqual(left.map((x) => x.id), [req2.body.incident.id]);
+});
+
+test('places: fixed categories only, answered by the fastest Overpass server, cached', async () => {
+  const tk = await guest();
+  const ok = await call('GET', '/nearby?category=fuel&lat=33.3&lng=44.4', null, tk);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.elements[0].tags.name, 'fuel place');
+  assert.equal((await call('GET', '/nearby?category=nwr[amenity]&lat=33.3&lng=44.4', null, tk)).status, 400);
+  assert.equal((await call('GET', '/nearby?category=fuel&lat=999&lng=44.4', null, tk)).status, 400);
+
+  // Real provider with fake servers: one slow, one failing, one fast → fast answer wins, second call is cached.
+  let calls = 0;
+  const fakeFetch = async (url) => {
+    calls++;
+    if (url.includes('kumi')) return { ok: false, status: 504 };
+    if (url.includes('overpass-api.de')) await new Promise((r) => setTimeout(r, 300));
+    return { ok: true, json: async () => ({ elements: [{ type: 'node', id: url.length, lat: 1, lon: 2, tags: {} }] }) };
+  };
+  const q = overpassProvider(fakeFetch);
+  const first = await q('ev', 33.3, 44.4);
+  assert.equal(first.length, 1);
+  const before = calls;
+  await q('ev', 33.301, 44.401);
+  assert.equal(calls, before); // same area: served from cache
 });
 
 test('socket rejects connections without a valid token', async () => {
