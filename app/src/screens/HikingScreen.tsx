@@ -173,7 +173,7 @@ export function HikingScreen({ onClose, onSaved }: { onClose: () => void; onSave
                 <Circle cx={dial / 2} cy={dial / 2} r={6} fill={ink} />
               </Svg>
               <Txt size={36} weight="600" kind="display" center style={{ marginTop: space(2) }}>
-                {hd != null ? `${Math.round(hd)}° ${t(dirOf(hd))}` : '—'}
+                {hd != null ? `\u2066${Math.round(hd)}°\u2069 ${t(dirOf(hd))}` : '—'}
               </Txt>
               {calib <= 1 && hd != null ? <Txt size={13} center color={c.danger} style={{ marginTop: space(1) }}>{t('compassCalibrate')}</Txt> : null}
               {toStart ? (
