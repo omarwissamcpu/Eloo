@@ -42,12 +42,14 @@
     "autolinking": {
       "ios": {
         "exclude": [
-          "@iternio/react-native-auto-play"
+          "@iternio/react-native-auto-play",
+          "react-native-nitro-modules"
         ]
       },
       "android": {
         "exclude": [
-          "@iternio/react-native-auto-play"
+          "@iternio/react-native-auto-play",
+          "react-native-nitro-modules"
         ]
       }
     }
