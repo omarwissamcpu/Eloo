@@ -338,6 +338,7 @@ export function MapScreen() {
         progress={mode === 'nav' ? navLine?.progress : null}
         traffic={mode === 'nav' ? navLine?.traffic : undefined}
         compassHeading={compass}
+        locationReady={permission === 'granted'}
         onAreaChange={loadArea}
         onViewChange={(v) => {
           view.current = v;

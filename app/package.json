@@ -44,6 +44,11 @@
         "exclude": [
           "@iternio/react-native-auto-play"
         ]
+      },
+      "android": {
+        "exclude": [
+          "@iternio/react-native-auto-play"
+        ]
       }
     }
   }

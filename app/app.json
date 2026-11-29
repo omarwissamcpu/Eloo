@@ -63,20 +63,7 @@
             "./assets/fonts/ReadexPro-Medium.ttf",
             "./assets/fonts/ReadexPro-Regular.ttf",
             "./assets/fonts/ReadexPro-SemiBold.ttf"
-          ],
-          "android": {
-            "fonts": [
-              {
-                "fontFamily": "material_symbols",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/material_symbols.ttf",
-                    "weight": 400
-                  }
-                ]
-              }
-            ]
-          }
+          ]
         }
       ],
       [

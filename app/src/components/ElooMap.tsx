@@ -44,13 +44,15 @@ type Props = {
   traffic?: [number, number, number][];
   /** Phone compass heading for the location arrow when not driving (−1 = unknown). */
   compassHeading?: number;
+  /** Location permission granted: only then start the map's own location (it never retries if started without). */
+  locationReady?: boolean;
 };
 
 const TRAFFIC_SLOW = '#FFC93C'; // Sun
 const TRAFFIC_HEAVY = '#FF5B45'; // Pulse Coral
 
 export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
-  { navigating, routes, selectedRouteId, onSelectRoute, incidents, onIncidentPress, destination, onLongPress, onAreaChange, onViewChange, bottomInset, pois, onPoiPress, travelMode = 'car', progress, traffic, compassHeading = -1 },
+  { navigating, routes, selectedRouteId, onSelectRoute, incidents, onIncidentPress, destination, onLongPress, onAreaChange, onViewChange, bottomInset, pois, onPoiPress, travelMode = 'car', progress, traffic, compassHeading = -1, locationReady = true },
   cameraRef,
 ) {
   const { scheme, c, map3d } = useSettings();
@@ -128,7 +130,7 @@ export const ElooMap = forwardRef<CameraRef, Props>(function ElooMap(
         <Camera ref={cameraRef} initialViewState={{ center: DEFAULT_CENTER, zoom: 12 }} />
       )}
 
-      <ElooPuck navigating={navigating} compassHeading={compassHeading} />
+      {locationReady ? <ElooPuck navigating={navigating} compassHeading={compassHeading} /> : null}
 
       {routes.length > 0 && (
         <GeoJSONSource
